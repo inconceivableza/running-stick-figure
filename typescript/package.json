@@ -1,0 +1,21 @@
+{
+  "name": "stick-figure-runner",
+  "version": "1.0.0",
+  "description": "A side-on stick figure runner drawn from the bend of its joints, posed by speed and stride position.",
+  "license": "MIT",
+  "private": true,
+  "main": "dist/stickfigure.cjs",
+  "types": "src/index.ts",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "check-js": "tsc -p ../javascript/jsconfig.json",
+    "build": "npm run check && npm run bundle-page && npm run bundle-node",
+    "bundle-page": "esbuild src/index.ts --bundle --format=iife --global-name=StickFigure --target=es2019 --outfile=dist/stickfigure.js --log-level=warning",
+    "bundle-node": "esbuild src/index.ts --bundle --format=cjs --platform=node --target=es2019 --outfile=dist/stickfigure.cjs --log-level=warning",
+    "test": "npm run build && node ../javascript/test.js dist/stickfigure.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

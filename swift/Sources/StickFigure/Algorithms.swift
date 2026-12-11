@@ -146,15 +146,10 @@ enum Algorithms {
         }
     }
 
-    private static func slidRunStance(_ v: Double, _ footSlide: Double) -> Double {
-        let d = Stride.runStance(v)
-        return footSlide == 1 ? d : clamp(d * footSlide, 0.1, 0.6)
-    }
-
     static func curvePose(_ speedKmh: Double, _ position: Double, _ footSlide: Double) -> Pose {
         let v = speedKmh / 3.6
         let run = Stride.runShare(v), move = Stride.movingShare(v)
-        let vw = min(v, 2.4), vr = max(v, 1.9) - 2, d = slidRunStance(v, footSlide)
+        let vw = min(v, 2.4), vr = max(v, 1.9) - 2, d = Stride.runStance(v)
         let walkThigh: [(Double, Double)] = [(0.52, -(6 + 9 * vw) * footSlide), (0.87, 14 + 9 * vw)]
         let walkKnee: [(Double, Double)] = [(0.13, 8 + 7 * vw), (0.40, 4), (0.73, 56 + 9 * vw), (0.97, 3)]
         let walkAnkle: [(Double, Double)] = [(0.08, -5), (0.46, 11), (0.63, -(12 + 5 * vw)), (0.73, 3)]

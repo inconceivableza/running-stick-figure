@@ -1,4 +1,4 @@
-"""Holds the Python library to the shared case file written from the TypeScript library.
+"""Holds the Python library to the shared case file written from the JavaScript library.
 
 Run from anywhere:  python3 -B plans/stick-figure/python/test_cases.py
 """

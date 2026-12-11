@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.system.exitProcess
 
 /**
- * Holds the Kotlin library to the shared case file written from the TypeScript library. A plain main, so it
+ * Holds the Kotlin library to the shared case file written from the JavaScript library. A plain main, so it
  * runs with the Kotlin compiler alone (test.sh); each check prints its name and the cases that differ.
  */
 private lateinit var cases: JsonObject

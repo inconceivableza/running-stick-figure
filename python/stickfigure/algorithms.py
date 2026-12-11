@@ -128,15 +128,10 @@ def _arm_curves(v):
     return lambda p: (through_turns([(0.02, back), (0.52, fwd)], p), through_turns([(0.02, bent_back), (0.52, bent_fwd)], p))
 
 
-def _slid_run_stance(v, foot_slide):
-    d = run_stance(v)
-    return d if foot_slide == 1 else clamp(d * foot_slide, 0.1, 0.6)
-
-
 def curve_pose(speed_kmh, position, foot_slide):
     v = speed_kmh / 3.6
     run, move = run_share(v), moving_share(v)
-    vw, vr, d = min(v, 2.4), max(v, 1.9) - 2, _slid_run_stance(v, foot_slide)
+    vw, vr, d = min(v, 2.4), max(v, 1.9) - 2, run_stance(v)
     walk = {
         'thigh': [(0.52, -(6 + 9 * vw) * foot_slide), (0.87, 14 + 9 * vw)],
         'knee': [(0.13, 8 + 7 * vw), (0.40, 4), (0.73, 56 + 9 * vw), (0.97, 3)],

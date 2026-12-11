@@ -130,18 +130,13 @@ internal object Algorithms {
         }
     }
 
-    private fun slidRunStance(v: Double, footSlide: Double): Double {
-        val d = Stride.runStance(v)
-        return if (footSlide == 1.0) d else clamp(d * footSlide, 0.1, 0.6)
-    }
-
     fun curvePose(speedKmh: Double, position: Double, footSlide: Double): Pose {
         val v = speedKmh / 3.6
         val run = Stride.runShare(v)
         val move = Stride.movingShare(v)
         val vw = min(v, 2.4)
         val vr = max(v, 1.9) - 2
-        val d = slidRunStance(v, footSlide)
+        val d = Stride.runStance(v)
         val walkThigh = listOf(0.52 to -(6 + 9 * vw) * footSlide, 0.87 to 14 + 9 * vw)
         val walkKnee = listOf(0.13 to 8 + 7 * vw, 0.40 to 4.0, 0.73 to 56 + 9 * vw, 0.97 to 3.0)
         val walkAnkle = listOf(0.08 to -5.0, 0.46 to 11.0, 0.63 to -(12 + 5 * vw), 0.73 to 3.0)

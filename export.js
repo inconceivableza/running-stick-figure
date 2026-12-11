@@ -1,7 +1,7 @@
 /*
  * The browser's part of saving a figure: an SVG drawn to PNG bytes on a canvas, and a file handed to the
  * browser to download. The files themselves are written by the library (figureSvg, animatedFigureSvg,
- * assembleApng in typescript/dist/stickfigure.js).
+ * assembleApng in javascript/stickfigure.js).
  */
 (function (global) {
   'use strict';

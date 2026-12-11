@@ -1,7 +1,10 @@
 package fit.livepace.stickfigure
 
+import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.atan
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -41,7 +44,20 @@ class FigureModel(
         val t = tuning
         val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), t.fullestBendKmh)
         val position = wrap(stridePosition)
-        val pose = Algorithms.pose(algorithm, drawnKmh, position, body, t.footSlide)
+        val pose = tunedPose(drawnKmh, position, t.footSlide)
+        if (t.footSlide != 1.0 && algorithm != Algorithm.FOOT_PATH) {
+            keepFeetDown(pose, tunedPose(drawnKmh, position, 1.0), body)
+        }
+        standingArms(pose, drawnKmh, t.standingArmBendDeg)
+        onSlope(pose, gradient, drawnKmh)
+        if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient, t.footSlide)
+        return landingFlat(pose, body, gradient)
+    }
+
+    /** The algorithm's pose with the bend and the forward lean. */
+    private fun tunedPose(drawnKmh: Double, position: Double, footSlide: Double): Pose {
+        val t = tuning
+        val pose = Algorithms.pose(algorithm, drawnKmh, position, body, footSlide)
         val g = t.bend
         if (g != 1.0) {
             pose.lean *= g
@@ -53,13 +69,10 @@ class FigureModel(
         }
         val maxLean = t.maxLeanDeg
         if (maxLean != null) {
-            val top = Algorithms.pose(algorithm, TOP_KMH, 0.0, body, t.footSlide).lean * g
+            val top = Algorithms.pose(algorithm, TOP_KMH, 0.0, body, 1.0).lean * g
             changeLean(pose, (if (top > 0.01) pose.lean * maxLean / top else 0.0) - pose.lean)
         }
-        standingArms(pose, drawnKmh, t.standingArmBendDeg)
-        onSlope(pose, gradient, drawnKmh)
-        if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient, t.footSlide)
-        return landingFlat(pose, body, gradient)
+        return pose
     }
 
     /** The figure's points for a pose: one from pose(), or one set by hand. */
@@ -69,13 +82,51 @@ class FigureModel(
         points(pose(speedKmh, stridePosition, gradient), gradient)
 
     private companion object {
-        /** The arms held a little away from the body when standing: the near arm a little forward, the far arm
-         * a little back, both elbows bent. It fades out as the figure starts to move. */
+        /**
+         * The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or
+         * less far) by the slide keeps its foot at the height under the hip it has with no slide, at the same
+         * angle, by the bend of its knee. So a foot stays on the ground for as long as it does with no slide,
+         * and lifts further back (or nearer). Where even a straight leg cannot reach that far back, the thigh
+         * turns back only as far as a straight leg reaches.
+         */
+        fun keepFeetDown(pose: Pose, unslid: Pose, body: Body) {
+            val t = body.thigh
+            val s = body.shank
+            for (i in 0..1) {
+                val thigh = pose.hip[i] - pose.lean
+                val unslidThigh = unslid.hip[i] - unslid.lean
+                if (thigh == unslidThigh) continue
+                val unslidShank = unslidThigh - unslid.knee[i]
+                val footAngle = unslidShank + 90 + unslid.ankle[i]
+                val ankleY = -t * cos(unslidThigh * DEG) - s * cos(unslidShank * DEG)
+                // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
+                val c = (-ankleY - t * cos(thigh * DEG)) / s
+                if (c < -1) continue
+                var leg = thigh
+                var shank = Double.NaN
+                if (c <= 1) {
+                    val a = acos(c) / DEG
+                    for (x in doubleArrayOf(-a, a)) {
+                        if (x <= thigh && (shank.isNaN() || abs(x - unslidShank) < abs(shank - unslidShank))) shank = x
+                    }
+                }
+                if (shank.isNaN()) {
+                    leg = -acos(clamp(-ankleY / (t + s), -1.0, 1.0)) / DEG
+                    shank = leg
+                }
+                pose.hip[i] = leg + pose.lean
+                pose.knee[i] = leg - shank
+                pose.ankle[i] = footAngle - 90 - shank
+            }
+        }
+
+        /** The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
+         * forward and back, both elbows bent by the bend. It fades out as the figure starts to move. */
         fun standingArms(pose: Pose, speedKmh: Double, bendDeg: Double) {
             val still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
             if (still == 0.0) return
-            pose.shoulder[0] += still
-            pose.shoulder[1] -= 0.5 * still
+            pose.shoulder[0] += 0.25 * still
+            pose.shoulder[1] -= 0.25 * still
             pose.elbow[0] += still
             pose.elbow[1] += still
         }

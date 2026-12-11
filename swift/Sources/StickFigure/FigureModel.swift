@@ -46,7 +46,21 @@ public struct FigureModel {
         let t = tuning
         let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh)
         let position = wrap(stridePosition)
-        var pose = Algorithms.pose(algorithm, drawnKmh, position, body, t.footSlide)
+        var pose = tunedPose(drawnKmh, position, t.footSlide)
+        if t.footSlide != 1 && algorithm != .footPath {
+            Self.keepFeetDown(&pose, tunedPose(drawnKmh, position, 1), body)
+        }
+        Self.standingArms(&pose, drawnKmh, t.standingArmBendDeg)
+        Self.onSlope(&pose, gradient, drawnKmh)
+        if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient, t.footSlide) }
+        Self.landingFlat(&pose, body, gradient)
+        return pose
+    }
+
+    /// The algorithm's pose with the bend and the forward lean.
+    private func tunedPose(_ drawnKmh: Double, _ position: Double, _ footSlide: Double) -> Pose {
+        let t = tuning
+        var pose = Algorithms.pose(algorithm, drawnKmh, position, body, footSlide)
         let g = t.bend
         if g != 1 {
             pose.lean *= g
@@ -58,13 +72,9 @@ public struct FigureModel {
             pose.ankle = pose.ankle.map { $0 * g }
         }
         if let maxLean = t.maxLeanDeg {
-            let top = Algorithms.pose(algorithm, topKmh, 0, body, t.footSlide).lean * g
+            let top = Algorithms.pose(algorithm, topKmh, 0, body, 1).lean * g
             Self.changeLean(&pose, (top > 0.01 ? pose.lean * maxLean / top : 0) - pose.lean)
         }
-        Self.standingArms(&pose, drawnKmh, t.standingArmBendDeg)
-        Self.onSlope(&pose, gradient, drawnKmh)
-        if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient, t.footSlide) }
-        Self.landingFlat(&pose, body, gradient)
         return pose
     }
 
@@ -77,12 +87,49 @@ public struct FigureModel {
         points(pose(speedKmh: speedKmh, stridePosition: stridePosition, gradient: gradient), gradient: gradient)
     }
 
-    /// The arms held a little away from the body when standing: the near arm a little forward, the far arm a
-    /// little back, both elbows bent. It fades out as the figure starts to move.
+    /// The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less
+    /// far) by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by
+    /// the bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts
+    /// further back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only
+    /// as far as a straight leg reaches.
+    private static func keepFeetDown(_ pose: inout Pose, _ unslid: Pose, _ body: Body) {
+        let t = body.thigh, s = body.shank
+        for i in 0..<2 {
+            let thigh = pose.hip[i] - pose.lean
+            let unslidThigh = unslid.hip[i] - unslid.lean
+            if thigh == unslidThigh { continue }
+            let unslidShank = unslidThigh - unslid.knee[i]
+            let footAngle = unslidShank + 90 + unslid.ankle[i]
+            let ankleY = -t * cos(unslidThigh * deg) - s * cos(unslidShank * deg)
+            // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
+            let c = (-ankleY - t * cos(thigh * deg)) / s
+            if c < -1 { continue }
+            var leg = thigh
+            var shank: Double?
+            if c <= 1 {
+                let a = acos(c) / deg
+                for x in [-a, a] where x <= thigh {
+                    if let best = shank, abs(best - unslidShank) <= abs(x - unslidShank) { continue }
+                    shank = x
+                }
+            }
+            if shank == nil {
+                leg = -acos(clamp(-ankleY / (t + s), -1, 1)) / deg
+                shank = leg
+            }
+            let sh = shank ?? leg
+            pose.hip[i] = leg + pose.lean
+            pose.knee[i] = leg - sh
+            pose.ankle[i] = footAngle - 90 - sh
+        }
+    }
+
+    /// The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
+    /// forward and back, both elbows bent by the bend. It fades out as the figure starts to move.
     private static func standingArms(_ pose: inout Pose, _ speedKmh: Double, _ bendDeg: Double) {
         let still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
         if still == 0 { return }
-        pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still]
+        pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still]
         pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
     }
 

@@ -56,7 +56,20 @@ export class FigureModel {
     const t = this.tuning;
     const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh);
     const position = wrap(stridePosition);
-    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body, t.footSlide);
+    const pose = this.tunedPose(drawnKmh, position, t.footSlide);
+    if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
+      keepFeetDown(pose, this.tunedPose(drawnKmh, position, 1), this.body);
+    }
+    standingArms(pose, drawnKmh, t.standingArmBendDeg);
+    onSlope(pose, gradient, drawnKmh);
+    if (this.algorithm === 'flatcurves') { holdFlat(pose, drawnKmh, position, gradient, t.footSlide); }
+    return landingFlat(pose, this.body, gradient);
+  }
+
+  /** The algorithm's pose with the bend and the forward lean. */
+  private tunedPose(drawnKmh: number, position: number, footSlide: number): Pose {
+    const t = this.tuning;
+    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body, footSlide);
     const g = t.bend;
     if (g !== 1) {
       pose.lean *= g;
@@ -66,13 +79,10 @@ export class FigureModel {
       }
     }
     if (t.maxLeanDeg !== null) {
-      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, t.footSlide).lean * g;
+      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, 1).lean * g;
       changeLean(pose, (top > 0.01 ? pose.lean * t.maxLeanDeg / top : 0) - pose.lean);
     }
-    standingArms(pose, drawnKmh, t.standingArmBendDeg);
-    onSlope(pose, gradient, drawnKmh);
-    if (this.algorithm === 'flatcurves') { holdFlat(pose, drawnKmh, position, gradient, t.footSlide); }
-    return landingFlat(pose, this.body, gradient);
+    return pose;
   }
 
   /** The figure's points for a pose: one from pose(), or one set by hand. */
@@ -85,12 +95,49 @@ export class FigureModel {
   }
 }
 
-/** The arms held a little away from the body when standing, so they are not drawn over it: the near arm a
- * little forward, the far arm a little back, both elbows bent. It fades out as the figure starts to move. */
+/**
+ * The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less far)
+ * by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by the
+ * bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts further
+ * back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only as far as
+ * a straight leg reaches.
+ */
+function keepFeetDown(pose: Pose, unslid: Pose, body: Body): void {
+  const T = body.thigh, S = body.shank;
+  for (let i = 0; i < 2; i++) {
+    const thigh = pose.hip[i] - pose.lean;
+    const unslidThigh = unslid.hip[i] - unslid.lean;
+    if (thigh === unslidThigh) { continue; }
+    const unslidShank = unslidThigh - unslid.knee[i];
+    const footAngle = unslidShank + 90 + unslid.ankle[i];
+    const ankleY = -T * Math.cos(unslidThigh * DEG) - S * Math.cos(unslidShank * DEG);
+    // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
+    const c = (-ankleY - T * Math.cos(thigh * DEG)) / S;
+    if (c < -1) { continue; }
+    let leg = thigh, shank = NaN;
+    if (c <= 1) {
+      const a = Math.acos(c) / DEG;
+      for (const x of [-a, a]) {
+        if (x <= thigh && (isNaN(shank) || Math.abs(x - unslidShank) < Math.abs(shank - unslidShank))) { shank = x; }
+      }
+    }
+    if (isNaN(shank)) {
+      leg = -Math.acos(clamp(-ankleY / (T + S), -1, 1)) / DEG;
+      shank = leg;
+    }
+    pose.hip[i] = leg + pose.lean;
+    pose.knee[i] = leg - shank;
+    pose.ankle[i] = footAngle - 90 - shank;
+  }
+}
+
+/** The arms held a little away from the body when standing, so they are not drawn over it: the upper arms
+ * turned a quarter of the bend forward and back, both elbows bent by the bend. It fades out as the figure
+ * starts to move. */
 function standingArms(pose: Pose, speedKmh: number, bendDeg: number): void {
   const still = bendDeg * (1 - movingShare(speedKmh / 3.6));
   if (still === 0) { return; }
-  pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still];
+  pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still];
   pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still];
 }
 

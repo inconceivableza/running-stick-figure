@@ -1,4 +1,4 @@
-// Holds the Swift library to the shared case file written from the TypeScript library. A plain executable,
+// Holds the Swift library to the shared case file written from the JavaScript library. A plain executable,
 // so it runs with swiftc alone (test.sh) or `swift run StickFigureCases <case file>`; each check prints its
 // name and the cases that differ.
 

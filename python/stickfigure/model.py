@@ -49,7 +49,19 @@ class FigureModel:
         t = self.tuning
         drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh)
         position = wrap(stride_position)
-        pose = algorithm_pose(self.algorithm, drawn_kmh, position, self.body, t.foot_slide)
+        pose = self._tuned_pose(drawn_kmh, position, t.foot_slide)
+        if t.foot_slide != 1 and self.algorithm != 'footpath':
+            _keep_feet_down(pose, self._tuned_pose(drawn_kmh, position, 1), self.body)
+        _standing_arms(pose, drawn_kmh, t.standing_arm_bend_deg)
+        _on_slope(pose, gradient, drawn_kmh)
+        if self.algorithm == 'flatcurves':
+            _hold_flat(pose, drawn_kmh, position, gradient, t.foot_slide)
+        return _landing_flat(pose, self.body, gradient)
+
+    def _tuned_pose(self, drawn_kmh, position, foot_slide):
+        """The algorithm's pose with the bend and the forward lean."""
+        t = self.tuning
+        pose = algorithm_pose(self.algorithm, drawn_kmh, position, self.body, foot_slide)
         g = t.bend
         if g != 1:
             pose.lean *= g
@@ -58,13 +70,9 @@ class FigureModel:
                 pair = getattr(pose, key)
                 setattr(pose, key, [pair[0] * g, pair[1] * g])
         if t.max_lean_deg is not None:
-            top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body, t.foot_slide).lean * g
+            top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body, 1).lean * g
             _change_lean(pose, (pose.lean * t.max_lean_deg / top if top > 0.01 else 0) - pose.lean)
-        _standing_arms(pose, drawn_kmh, t.standing_arm_bend_deg)
-        _on_slope(pose, gradient, drawn_kmh)
-        if self.algorithm == 'flatcurves':
-            _hold_flat(pose, drawn_kmh, position, gradient, t.foot_slide)
-        return _landing_flat(pose, self.body, gradient)
+        return pose
 
     def points(self, pose, gradient=0.0):
         return skeleton(pose, self.body, gradient)
@@ -73,13 +81,46 @@ class FigureModel:
         return self.points(self.pose(speed_kmh, stride_position, gradient), gradient)
 
 
+def _keep_feet_down(pose, unslid, body):
+    """The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less
+    far) by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by
+    the bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts
+    further back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only
+    as far as a straight leg reaches."""
+    T, S = body.thigh, body.shank
+    for i in range(2):
+        thigh = pose.hip[i] - pose.lean
+        unslid_thigh = unslid.hip[i] - unslid.lean
+        if thigh == unslid_thigh:
+            continue
+        unslid_shank = unslid_thigh - unslid.knee[i]
+        foot_angle = unslid_shank + 90 + unslid.ankle[i]
+        ankle_y = -T * math.cos(unslid_thigh * DEG) - S * math.cos(unslid_shank * DEG)
+        # The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
+        c = (-ankle_y - T * math.cos(thigh * DEG)) / S
+        if c < -1:
+            continue
+        leg, shank = thigh, None
+        if c <= 1:
+            a = math.acos(c) / DEG
+            for x in (-a, a):
+                if x <= thigh and (shank is None or abs(x - unslid_shank) < abs(shank - unslid_shank)):
+                    shank = x
+        if shank is None:
+            leg = -math.acos(clamp(-ankle_y / (T + S), -1, 1)) / DEG
+            shank = leg
+        pose.hip[i] = leg + pose.lean
+        pose.knee[i] = leg - shank
+        pose.ankle[i] = foot_angle - 90 - shank
+
+
 def _standing_arms(pose, speed_kmh, bend_deg):
-    """The arms held a little away from the body when standing: the near arm a little forward, the far arm a
-    little back, both elbows bent. It fades out as the figure starts to move."""
+    """The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
+    forward and back, both elbows bent by the bend. It fades out as the figure starts to move."""
     still = bend_deg * (1 - moving_share(speed_kmh / 3.6))
     if still == 0:
         return
-    pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still]
+    pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still]
     pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
 
 

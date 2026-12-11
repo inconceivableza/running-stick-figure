@@ -136,15 +136,9 @@ function armCurves(v: number): (p: number) => ArmAngles {
   });
 }
 
-/** The running stance share with the foot slide: a longer slide keeps the foot down longer. */
-function slidRunStance(v: number, footSlide: number): number {
-  const d = runStance(v);
-  return footSlide === 1 ? d : clamp(d * footSlide, 0.1, 0.6);
-}
-
 export function curvePose(speedKmh: number, position: number, footSlide: number): Pose {
   const v = speedKmh / 3.6, run = runShare(v), move = movingShare(v);
-  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = slidRunStance(v, footSlide);
+  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = runStance(v);
   const walk: Record<'thigh' | 'knee' | 'ankle', Turn[]> = {
     thigh: [[0.52, -(6 + 9 * vw) * footSlide], [0.87, 14 + 9 * vw]],
     knee: [[0.13, 8 + 7 * vw], [0.40, 4], [0.73, 56 + 9 * vw], [0.97, 3]],

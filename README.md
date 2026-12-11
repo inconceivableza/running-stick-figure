@@ -4,9 +4,9 @@ A side-on stick figure for LivePace that shows a pace. It is drawn from the bend
 
 The demo page is at https://inconceivableza.github.io/running-stick-figure/ (this repository's `index.html`, published by GitHub Pages).
 
-Open `index.html` in a browser straight from this folder. It needs no server and nothing from the network. The page draws with the TypeScript library's built bundle, `typescript/dist/stickfigure.js`; after a change to the library, `typescript/build.sh` builds it again.
+Open `index.html` in a browser straight from this folder. It needs no server, no build and nothing from the network: the page draws with the plain JavaScript library, `javascript/stickfigure.js`.
 
-The figure itself is a library in four languages, TypeScript, Kotlin, Swift and Python, with the same parts under the same names, all held to one shared case file (see "The libraries").
+The figure itself is a library in five languages, JavaScript, TypeScript, Kotlin, Swift and Python, with the same parts under the same names, all held to one shared case file (see "The libraries").
 
 ## What the page shows
 
@@ -22,7 +22,7 @@ The stage on the left shows the figure at the chosen speed and stride position, 
   - **Forward lean** sets the torso's lean at a sprint.
   - **Fullest bend at** sets the pace that is drawn as a sprint.
   - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
-  - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the near arm forward, the far arm back, both elbows bent. It fades out as the figure starts to move.
+  - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the upper arms turned a quarter of the angle forward and back, both elbows bent by it. It fades out as the figure starts to move.
 
 The panels on the right:
 
@@ -56,9 +56,9 @@ The figure has two levels of parameters.
 
 **Level 2, speed and stride position**: an algorithm turns a speed in km/h and a stride position from 0 to 1 into a pose. The far side does what the near side does half a stride later. The step rate rises with speed, from about 115 steps a minute in a 5 km/h walk to about 195 in a 24 km/h sprint. The figure walks below about 7.5 km/h and runs above it.
 
-The foot slide is applied inside the algorithm, since it changes the stride's shape. Gait curves (and so Curves, flatter) and Key poses take the thigh further back, or less far, behind the body; Gait curves also keeps a running foot down for longer, or shorter. Foot path keeps its foot down for longer, or shorter, from the same landing, so the foot leaves the ground further back. It never leaves more than 0.8 of the leg's reach behind the hip (or its own distance, where that is further), since beyond that the hip would have to sink to reach it. Foot path's running strides already reach that far, so a slide above 100% lengthens only its walk.
+The foot slide turns each thigh that is behind the body further back, or less far. In Eased bend, Key poses and both Gait curves the knee then bends so that the foot stays at the height under the hip it has with no slide, at the same angle: the foot stays on the ground for as long as with no slide, and leaves it further back, or nearer. A straight leg can reach only so far back at the hip's height, so above 100% the reach grows less at a run than at a walk. Foot path keeps its foot down for longer, or shorter, from the same landing, so the foot leaves the ground further back. It never leaves more than 0.8 of the leg's reach behind the hip (or its own distance, where that is further), since beyond that the hip would have to sink to reach it. Foot path's running strides already reach that far, so a slide above 100% lengthens only its walk.
 
-After the algorithm, the same steps apply to every pose: bend, forward lean, the standing arm bend, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
+After the algorithm, the same steps apply to every pose: bend, forward lean, the foot slide's held foot, the standing arm bend, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
 
 ### The algorithms
 
@@ -88,7 +88,7 @@ The Save button opens a menu:
 - **Height**: 32 to 512 px. The width follows the figure's box.
 - **Ground line**: also draws the ground at the current gradient.
 
-A saved SVG has its colours written in, so it needs no page CSS. The animated SVG shows one frame at a time by SMIL `animate`; where SMIL does not run, it shows its first frame. Each PNG is drawn by the browser from the SVG on a canvas. The APNG is those PNG frames joined into one file by the TypeScript library's `assembleApng` (an `acTL` chunk, then an `fcTL` chunk and the image data for each frame), with no other library.
+A saved SVG has its colours written in, so it needs no page CSS. The animated SVG shows one frame at a time by SMIL `animate`; where SMIL does not run, it shows its first frame. Each PNG is drawn by the browser from the SVG on a canvas. The APNG is those PNG frames joined into one file by the library's `assembleApng` (an `acTL` chunk, then an `fcTL` chunk and the image data for each frame), with no other library.
 
 ## The code
 
@@ -98,34 +98,35 @@ A saved SVG has its colours written in, so it needs no page CSS. The animated SV
 | `page.js` | the controls: the page's state, drawing every view from the library, playing, cycling, saving, and keeping the choices |
 | `export.js` | the browser's part of saving: an SVG drawn to PNG bytes on a canvas, and the download |
 | `page.css` | the page's look, in the app's colours (dark ground, cream text, amber #DE9121) |
-| `typescript/` | the library in TypeScript, the reference the others are held to; `build.sh` type-checks it and builds `dist/stickfigure.js` (the page's global `StickFigure`) and `dist/stickfigure.cjs` (for Node) |
+| `javascript/` | the library in plain JavaScript with JSDoc types, `stickfigure.js`: one classic script with no build step, which sets the global `StickFigure` in a page (also one opened from a file) and is returned by `require` in Node; `test.js` is the case check for it, or for any build of the same library |
+| `typescript/` | the library in TypeScript, kept in step with the JavaScript; `package.json` pins TypeScript and esbuild (`npm ci` installs them from `package-lock.json`): `npm run build` type-checks it and bundles `dist/stickfigure.js` (a global `StickFigure`) and `dist/stickfigure.cjs` (for Node), `npm test` builds it and runs the case check on the bundle, and `npm run check-js` type-checks the JavaScript library by its JSDoc types |
 | `kotlin/` | the library in Kotlin for Android, package `fit.livepace.stickfigure`; `test.sh` compiles it and runs its case check with the Kotlin compiler alone |
 | `swift/` | the library in Swift for iOS, a Swift package with the library `StickFigure`; `test.sh` builds it and runs its case check with `swiftc` alone |
 | `python/` | the library in Python for drawing on a server, package `stickfigure`, with SVG output; `test_cases.py` is its case check |
-| `cases/` | `make-cases.js` writes `figure-cases.json` from the TypeScript library: bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups with foot slides of 70% to 135%, three gradients, six speeds, four stride positions) and the drawings in each style |
+| `cases/` | `make-cases.js` writes `figure-cases.json` from the JavaScript library (or a library named on its command line): bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups with foot slides of 70% to 135%, three gradients, six speeds, four stride positions) and the drawings in each style |
 
 ## The libraries
 
-Each library has the same parts, named alike (Python in snake_case). Every part is pure except the animation state, so a display needs only to call them.
+Each library has the same parts, named alike (Python in snake_case). The JavaScript and TypeScript libraries are the same code, one with its types in JSDoc comments and one in TypeScript; a change to one is made to the other, and both give the same answers to the last digit. Every part is pure except the animation state, so a display needs only to call them.
 
 | Part | What it is |
 |---|---|
-| `Pose` | level 1: the joint angles. `Pose.standing()` (`standingPose()` in TypeScript, `standing_pose()` in Python) is all zero. `JOINTS` lists each parameter with the range a control should offer. |
+| `Pose` | level 1: the joint angles. `Pose.standing()` (`standingPose()` in JavaScript and TypeScript, `standing_pose()` in Python) is all zero. `JOINTS` lists each parameter with the range a control should offer. |
 | `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
 | `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
-| `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in TypeScript and Python) |
+| `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in JavaScript, TypeScript and Python) |
 | `Tuning` | `bend` (1), `fullestBendKmh` (24), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1) and `standingArmBendDeg` (0) |
 | `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
-| `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in TypeScript and Python) |
+| `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in JavaScript, TypeScript and Python) |
 | `StrideClock` | a stride position that `advance(seconds, speedKmh, rate)` moves on |
 | `FigureAnimation(model, speedKmh, gradient, restingPosition)` | a model with a clock and play, pause and stop: `frame(seconds)` gives the points to draw after that many seconds more; `loopFrames(count)` gives one looped stride's frames |
 | `Style`, `STYLES`, `styleById(id)` | the drawing styles |
-| `FigureDrawing` | the strokes and circles to draw (`drawFigure(points, style, px)` in TypeScript, `FigureDrawing.of` in Kotlin, `FigureDrawing(points:style:pxPerHeight:)` in Swift, `draw_figure` in Python) |
-| SVG (TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
-| APNG (TypeScript) | `assembleApng(pngs, delayMs)` |
+| `FigureDrawing` | the strokes and circles to draw (`drawFigure(points, style, px)` in JavaScript and TypeScript, `FigureDrawing.of` in Kotlin, `FigureDrawing(points:style:pxPerHeight:)` in Swift, `draw_figure` in Python) |
+| SVG (JavaScript, TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
+| APNG (JavaScript and TypeScript) | `assembleApng(pngs, delayMs)` |
 
 To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flatter: it finds each foot's touchdown once for each speed, gradient and foot slide, and caches it.
 
-On a server, Python's `FigureAnimation.loop_frames(24)` with `animated_figure_svg(frames, style, 1 / strides_per_second(speed), height_px)` gives an animated SVG of one stride. Its SVG is byte for byte the TypeScript library's.
+On a server, Python's `FigureAnimation.loop_frames(24)` with `animated_figure_svg(frames, style, 1 / strides_per_second(speed), height_px)` gives an animated SVG of one stride. Its SVG is byte for byte the JavaScript library's.
 
-To check the libraries: `typescript/build.sh`, then `node cases/make-cases.js`, then `python3 -B python/test_cases.py`, `kotlin/test.sh` and `swift/test.sh`. Each compares every case within 1e-6 (Python's largest difference is about 6e-14).
+To check the libraries: `node javascript/test.js`; in `typescript/`, `npm ci` once, then `npm test` and `npm run check-js`; then `python3 -B python/test_cases.py`, `kotlin/test.sh` and `swift/test.sh`. After a change to the model, `node cases/make-cases.js` writes the cases again from the JavaScript library. Each compares every case within 1e-6 (Python's largest difference is about 6e-14).

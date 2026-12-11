@@ -1,5 +1,5 @@
 /* The controls of the stick figure page: everything drawn comes from the StickFigure library
- * (typescript/dist/stickfigure.js, built from typescript/src). */
+ * (javascript/stickfigure.js). */
 (function () {
   'use strict';
 

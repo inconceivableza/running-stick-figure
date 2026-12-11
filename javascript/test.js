@@ -1,0 +1,59 @@
+// Holds a library to the shared case file: the plain JavaScript one by default, or the one whose file is given
+// (the TypeScript library's build, from its npm test).
+//   node plans/stick-figure/javascript/test.js [library.js]
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { makeCases } = require('../cases/make-cases.js');
+
+const library = path.resolve(process.argv[2] || path.join(__dirname, 'stickfigure.js'));
+const F = require(library);
+const expected = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'cases', 'figure-cases.json'), 'utf8'));
+const TOL = expected.tolerance;
+
+/** Paths where the two differ by more than the tolerance. */
+function differences(e, a, where) {
+  if (Array.isArray(e)) {
+    if (!Array.isArray(a) || a.length !== e.length) { return [where + ' length']; }
+    return e.flatMap((x, i) => differences(x, a[i], where + '[' + i + ']'));
+  }
+  if (e !== null && typeof e === 'object') {
+    if (a === null || typeof a !== 'object') { return [where + ': ' + JSON.stringify(e) + ' vs ' + a]; }
+    return Object.keys(e).flatMap((k) => differences(e[k], a[k], where + '.' + k));
+  }
+  if (typeof e === 'number' && typeof a === 'number') {
+    return Math.abs(e - a) <= TOL ? [] : [where + ': ' + e + ' vs ' + a];
+  }
+  return e === a ? [] : [where + ': ' + JSON.stringify(e) + ' vs ' + JSON.stringify(a)];
+}
+
+const actual = JSON.parse(JSON.stringify(makeCases(F)));
+let failed = 0;
+for (const part of ['styles', 'algorithms', 'viewBox', 'bodies', 'stride', 'clock', 'poses', 'drawings']) {
+  const found = differences(expected[part], actual[part], part);
+  const count = Array.isArray(expected[part]) ? ' (' + expected[part].length + ')' : '';
+  if (found.length) {
+    failed++;
+    console.log('FAIL ' + part + count + ': ' + found.length + ' differences, first ' + found.slice(0, 3).join('; '));
+  } else {
+    console.log('ok   ' + part + count);
+  }
+}
+
+const model = new F.FigureModel({ algorithm: 'flatcurves', proportions: F.proportionPreset('human').proportions });
+const frames = [];
+for (let i = 0; i < 8; i++) { frames.push(model.pointsAt(12, i / 8, 0.1)); }
+for (const style of F.STYLES) {
+  const still = F.figureSvg(frames[0], style, { heightPx: 64, groundGradient: 0.1 });
+  const moving = F.animatedFigureSvg(frames, style, 0.7, { heightPx: 64 });
+  for (const svg of [still, moving]) {
+    assert.ok(/^<\?xml [^>]*\?>\n<svg /.test(svg) && svg.trimEnd().endsWith('</svg>'), style.id + ' SVG');
+  }
+}
+const animation = new F.FigureAnimation(model, { speedKmh: 12 });
+assert.strictEqual(animation.loopFrames(6).length, 6, 'loop frames');
+console.log('ok   svg and animation');
+
+if (failed) { process.exit(1); }
