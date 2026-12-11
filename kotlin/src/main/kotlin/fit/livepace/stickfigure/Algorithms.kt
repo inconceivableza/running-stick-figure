@@ -33,6 +33,10 @@ internal class ArmAngles(val shoulder: Double, val elbow: Double)
 
 internal object Algorithms {
 
+    /** A thigh behind (negative) goes further back by footSlide, so the foot slides further back before it lifts. */
+    private fun slid(leg: LegAngles, footSlide: Double) =
+        if (leg.thigh < 0) LegAngles(leg.thigh * footSlide, leg.knee, leg.ankle) else leg
+
     /** The far side does what the near side does, half a stride later. */
     private fun buildPose(position: Double, lean: Double, neck: Double, lift: Double,
                           leg: (Double) -> LegAngles, arm: (Double) -> ArmAngles): Pose {
@@ -54,12 +58,12 @@ internal object Algorithms {
 
     // ---- Eased bend ----
 
-    private fun easedPose(speedKmh: Double, position: Double): Pose {
+    private fun easedPose(speedKmh: Double, position: Double, footSlide: Double): Pose {
         val b = clamp((max(speedKmh, 0.0) / TOP_KMH).pow(0.6), 0.0, 1.1)
         val leg = { p: Double ->
             val kick = (1 + wave(p - 0.66)) / 2
-            LegAngles(b * (14 + 46 * wave(p - 0.86)), b * (20 + 105 * kick * kick),
-                b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05)))
+            slid(LegAngles(b * (14 + 46 * wave(p - 0.86)), b * (20 + 105 * kick * kick),
+                b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05))), footSlide)
         }
         val arm = { p: Double -> ArmAngles(b * (-6 + 50 * wave(p - 0.36)), b * (92 + 16 * wave(p - 0.36))) }
         val lean = 16 * b
@@ -94,14 +98,14 @@ internal object Algorithms {
             d(72.0, 80.0, 95.0, 108.0, 112.0, 102.0, 88.0, 74.0), d(0.0, 0.0, 0.03, 0.05)),
     )
 
-    private fun keyPose(speedKmh: Double, position: Double): Pose {
+    private fun keyPose(speedKmh: Double, position: Double, footSlide: Double): Pose {
         var i = 0
         while (i < gaits.size - 2 && speedKmh > gaits[i + 1].kmh) i++
         val g0 = gaits[i]
         val g1 = gaits[i + 1]
         val t = clamp((speedKmh - g0.kmh) / (g1.kmh - g0.kmh), 0.0, 1.0)
         fun mix(keys: (Gait) -> DoubleArray, p: Double) = lerp(throughKeys(keys(g0), p), throughKeys(keys(g1), p), t)
-        val leg = { p: Double -> LegAngles(mix({ it.thigh }, p), mix({ it.knee }, p), mix({ it.ankle }, p)) }
+        val leg = { p: Double -> slid(LegAngles(mix({ it.thigh }, p), mix({ it.knee }, p), mix({ it.ankle }, p)), footSlide) }
         val arm = { p: Double -> ArmAngles(mix({ it.shoulder }, p), mix({ it.elbow }, p)) }
         return buildPose(position, lerp(g0.lean, g1.lean, t), lerp(g0.neck, g1.neck, t), mix({ it.lift }, position * 2), leg, arm)
     }
@@ -126,17 +130,22 @@ internal object Algorithms {
         }
     }
 
-    fun curvePose(speedKmh: Double, position: Double): Pose {
+    private fun slidRunStance(v: Double, footSlide: Double): Double {
+        val d = Stride.runStance(v)
+        return if (footSlide == 1.0) d else clamp(d * footSlide, 0.1, 0.6)
+    }
+
+    fun curvePose(speedKmh: Double, position: Double, footSlide: Double): Pose {
         val v = speedKmh / 3.6
         val run = Stride.runShare(v)
         val move = Stride.movingShare(v)
         val vw = min(v, 2.4)
         val vr = max(v, 1.9) - 2
-        val d = Stride.runStance(v)
-        val walkThigh = listOf(0.52 to -(6 + 9 * vw), 0.87 to 14 + 9 * vw)
+        val d = slidRunStance(v, footSlide)
+        val walkThigh = listOf(0.52 to -(6 + 9 * vw) * footSlide, 0.87 to 14 + 9 * vw)
         val walkKnee = listOf(0.13 to 8 + 7 * vw, 0.40 to 4.0, 0.73 to 56 + 9 * vw, 0.97 to 3.0)
         val walkAnkle = listOf(0.08 to -5.0, 0.46 to 11.0, 0.63 to -(12 + 5 * vw), 0.73 to 3.0)
-        val runThigh = listOf(d + 0.04 to -(16 + 2.6 * vr), d + 0.72 * (1 - d) to min(66.0, 22 + 6.5 * vr))
+        val runThigh = listOf(d + 0.04 to -(16 + 2.6 * vr) * footSlide, d + 0.72 * (1 - d) to min(66.0, 22 + 6.5 * vr))
         val runKnee = listOf(0.4 * d to 38 + vr, 0.95 * d to 14 + vr, d + 0.47 * (1 - d) to min(135.0, 72 + 11 * vr), 0.97 to 12 + 1.5 * vr)
         val runAnkle = listOf(0.0 to 8 - 2.5 * vr, 0.5 * d to 22 + 0.8 * vr, d + 0.02 to -(16 + 2.5 * vr), d + 0.5 * (1 - d) to 3.0)
         fun mix(walk: List<Pair<Double, Double>>, running: List<Pair<Double, Double>>, p: Double) =
@@ -160,15 +169,23 @@ internal object Algorithms {
     /** The share of a foot's stance for which Foot path keeps its heel down. */
     fun heelDownShare(v: Double): Double = lerp(0.58, lerp(0.5, 0.3, smoothstep(2.4, 6.2, v)), Stride.runShare(v))
 
-    /** The share of the stride for which Foot path's foot lies flat. */
-    fun footPathFlatShare(v: Double): Double {
-        val h = heelDownShare(v)
-        return Stride.stanceShare(v) * (h + 0.25 * (1 - h))
+    fun footPathStance(v: Double, footSlide: Double): Double {
+        val d = Stride.stanceShare(v)
+        return if (footSlide == 1.0) d else clamp(d * footSlide, 0.1, 0.85)
     }
+
+    /** The share of the stride for which Foot path's foot lies flat. */
+    fun footPathFlatShare(v: Double, footSlide: Double): Double {
+        val h = heelDownShare(v)
+        return footPathStance(v, footSlide) * (h + 0.25 * (1 - h))
+    }
+
+    /** How far behind the hip a foot may leave the ground, as a share of the leg's reach. */
+    private const val MAX_BACK = 0.8
 
     private class FootPlace(val x: Double, val y: Double, val pitch: Double)
 
-    private fun footPathPose(speedKmh: Double, position: Double, body: Body): Pose {
+    private fun footPathPose(speedKmh: Double, position: Double, body: Body, footSlide: Double): Pose {
         val tl = body.thigh
         val sl = body.shank
         val legLength = tl + sl
@@ -176,16 +193,20 @@ internal object Algorithms {
         val run = Stride.runShare(v)
         val move = Stride.movingShare(v)
         val fast = smoothstep(2.4, 6.2, v)
-        val d = Stride.stanceShare(v)
         val foot = body.foot
         val reach = legLength * (1 - 0.003 * move)
-        val covered = v / HEIGHT_M * d / Stride.stridesPerSecond(speedKmh)
+        val perStance = v / HEIGHT_M / Stride.stridesPerSecond(speedKmh)
+        val coveredUnslid = perStance * Stride.stanceShare(v)
+        val landX = min(coveredUnslid * lerp(0.33, 0.24, run), reach * 0.6)
+        var d = footPathStance(v, footSlide)
+        val longest = max(coveredUnslid, landX + MAX_BACK * reach)
+        if (perStance * d > longest) d = longest / perStance
+        val covered = perStance * d
         val landPitch = move * lerp(-18.0, lerp(-10.0, 0.0, fast), run)
         val leavePitch = move * lerp(50.0, lerp(64.0, 72.0, fast), run)
         val heelOff = heelDownShare(v)
         val midPitch = move * lerp(8.0, 25.0, run)
         val peak = move * lerp(0.085 + 0.01 * v, 0.15 + 0.036 * (max(v, 1.9) - 2), run)
-        val landX = min(covered * lerp(0.33, 0.24, run), reach * 0.6)
         val leaveX = landX - covered + foot - foot * cos(leavePitch * DEG)
         val leaveY = foot * sin(leavePitch * DEG)
 
@@ -247,10 +268,10 @@ internal object Algorithms {
     }
 
     /** An algorithm's pose on level ground, before the tuning's bend and lean. */
-    fun pose(algorithm: Algorithm, speedKmh: Double, position: Double, body: Body): Pose = when (algorithm) {
-        Algorithm.EASED -> easedPose(speedKmh, position)
-        Algorithm.KEYS -> keyPose(speedKmh, position)
-        Algorithm.FOOT_PATH -> footPathPose(speedKmh, position, body)
-        Algorithm.CURVES, Algorithm.FLAT_CURVES -> curvePose(speedKmh, position)
+    fun pose(algorithm: Algorithm, speedKmh: Double, position: Double, body: Body, footSlide: Double): Pose = when (algorithm) {
+        Algorithm.EASED -> easedPose(speedKmh, position, footSlide)
+        Algorithm.KEYS -> keyPose(speedKmh, position, footSlide)
+        Algorithm.FOOT_PATH -> footPathPose(speedKmh, position, body, footSlide)
+        Algorithm.CURVES, Algorithm.FLAT_CURVES -> curvePose(speedKmh, position, footSlide)
     }
 }

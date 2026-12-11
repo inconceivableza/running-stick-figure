@@ -17,7 +17,7 @@ var __copyProps = (to, from2, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/index.ts
+// plans/stick-figure/typescript/src/index.ts
 var src_exports = {};
 __export(src_exports, {
   ALGORITHMS: () => ALGORITHMS,
@@ -65,7 +65,7 @@ __export(src_exports, {
 });
 module.exports = __toCommonJS(src_exports);
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/pose.ts
+// plans/stick-figure/typescript/src/pose.ts
 var NEAR = 0;
 var FAR = 1;
 function standingPose() {
@@ -94,7 +94,7 @@ var JOINTS = [
   { key: "lift", name: "Lift", sided: false, min: 0, max: 0.15, unit: "heights" }
 ];
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/proportions.ts
+// plans/stick-figure/typescript/src/proportions.ts
 var PROPORTION_KEYS = ["head", "neck", "upperArm", "forearm", "trunk", "thigh", "shank", "foot"];
 var PROPORTION_PRESETS = [
   {
@@ -148,7 +148,7 @@ function bodyFromProportions(p) {
 var STANDARD_PROPORTIONS = PROPORTION_PRESETS[0].proportions;
 var DEFAULT_BODY = bodyFromProportions(STANDARD_PROPORTIONS);
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/math.ts
+// plans/stick-figure/typescript/src/math.ts
 var DEG = Math.PI / 180;
 function clamp(x, low, high) {
   return x < low ? low : x > high ? high : x;
@@ -194,7 +194,7 @@ function throughKeys(keys, position) {
   return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/stride.ts
+// plans/stick-figure/typescript/src/stride.ts
 var HEIGHT_M = 1.75;
 var TOP_KMH = 24;
 var CHANGE_KMH = 7.5;
@@ -263,7 +263,7 @@ var StrideClock = class {
   }
 };
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/algorithms.ts
+// plans/stick-figure/typescript/src/algorithms.ts
 var ALGORITHMS = [
   {
     id: "eased",
@@ -294,6 +294,9 @@ var ALGORITHMS = [
 function algorithmInfo(id) {
   return ALGORITHMS.find((a) => a.id === id);
 }
+function slid(leg, footSlide) {
+  return leg.thigh < 0 ? { thigh: leg.thigh * footSlide, knee: leg.knee, ankle: leg.ankle } : leg;
+}
 function buildPose(position, lean, neck, lift, leg, arm) {
   const p0 = wrap(position), p1 = wrap(position + 0.5);
   const l0 = leg(p0), l1 = leg(p1), a0 = arm(p0), a1 = arm(p1);
@@ -308,15 +311,15 @@ function buildPose(position, lean, neck, lift, leg, arm) {
     ankle: [l0.ankle, l1.ankle]
   };
 }
-function easedPose(speedKmh, position) {
+function easedPose(speedKmh, position, footSlide) {
   const b = clamp(Math.pow(Math.max(speedKmh, 0) / TOP_KMH, 0.6), 0, 1.1);
   const leg = (p) => {
     const kick = (1 + wave(p - 0.66)) / 2;
-    return {
+    return slid({
       thigh: b * (14 + 46 * wave(p - 0.86)),
       knee: b * (20 + 105 * kick * kick),
       ankle: b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05))
-    };
+    }, footSlide);
   };
   const arm = (p) => ({ shoulder: b * (-6 + 50 * wave(p - 0.36)), elbow: b * (92 + 16 * wave(p - 0.36)) });
   const lean = 16 * b;
@@ -380,7 +383,7 @@ var GAITS = [
     lift: [0, 0, 0.03, 0.05]
   }
 ];
-function keyPose(speedKmh, position) {
+function keyPose(speedKmh, position, footSlide) {
   let i = 0;
   while (i < GAITS.length - 2 && speedKmh > GAITS[i + 1].kmh) {
     i++;
@@ -388,11 +391,11 @@ function keyPose(speedKmh, position) {
   const g0 = GAITS[i], g1 = GAITS[i + 1];
   const t = clamp((speedKmh - g0.kmh) / (g1.kmh - g0.kmh), 0, 1);
   const mix = (keys, p) => lerp(throughKeys(keys(g0), p), throughKeys(keys(g1), p), t);
-  const leg = (p) => ({
+  const leg = (p) => slid({
     thigh: mix((g) => g.thigh, p),
     knee: mix((g) => g.knee, p),
     ankle: mix((g) => g.ankle, p)
-  });
+  }, footSlide);
   const arm = (p) => ({ shoulder: mix((g) => g.shoulder, p), elbow: mix((g) => g.elbow, p) });
   return buildPose(position, lerp(g0.lean, g1.lean, t), lerp(g0.neck, g1.neck, t), mix((g) => g.lift, position * 2), leg, arm);
 }
@@ -411,16 +414,20 @@ function armCurves(v) {
     elbow: throughTurns([[0.02, bentBack], [0.52, bentFwd]], p)
   });
 }
-function curvePose(speedKmh, position) {
+function slidRunStance(v, footSlide) {
+  const d = runStance(v);
+  return footSlide === 1 ? d : clamp(d * footSlide, 0.1, 0.6);
+}
+function curvePose(speedKmh, position, footSlide) {
   const v = speedKmh / 3.6, run = runShare(v), move = movingShare(v);
-  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = runStance(v);
+  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = slidRunStance(v, footSlide);
   const walk = {
-    thigh: [[0.52, -(6 + 9 * vw)], [0.87, 14 + 9 * vw]],
+    thigh: [[0.52, -(6 + 9 * vw) * footSlide], [0.87, 14 + 9 * vw]],
     knee: [[0.13, 8 + 7 * vw], [0.4, 4], [0.73, 56 + 9 * vw], [0.97, 3]],
     ankle: [[0.08, -5], [0.46, 11], [0.63, -(12 + 5 * vw)], [0.73, 3]]
   };
   const running = {
-    thigh: [[d + 0.04, -(16 + 2.6 * vr)], [d + 0.72 * (1 - d), Math.min(66, 22 + 6.5 * vr)]],
+    thigh: [[d + 0.04, -(16 + 2.6 * vr) * footSlide], [d + 0.72 * (1 - d), Math.min(66, 22 + 6.5 * vr)]],
     knee: [[0.4 * d, 38 + vr], [0.95 * d, 14 + vr], [d + 0.47 * (1 - d), Math.min(135, 72 + 11 * vr)], [0.97, 12 + 1.5 * vr]],
     ankle: [[0, 8 - 2.5 * vr], [0.5 * d, 22 + 0.8 * vr], [d + 0.02, -(16 + 2.5 * vr)], [d + 0.5 * (1 - d), 3]]
   };
@@ -439,23 +446,36 @@ function curvePose(speedKmh, position) {
 function heelDownShare(v) {
   return lerp(0.58, lerp(0.5, 0.3, smoothstep(2.4, 6.2, v)), runShare(v));
 }
-function footPathFlatShare(v) {
-  const h = heelDownShare(v);
-  return stanceShare(v) * (h + 0.25 * (1 - h));
+function footPathStance(v, footSlide) {
+  const d = stanceShare(v);
+  return footSlide === 1 ? d : clamp(d * footSlide, 0.1, 0.85);
 }
-function footPathPose(speedKmh, position, body) {
+function footPathFlatShare(v, footSlide) {
+  const h = heelDownShare(v);
+  return footPathStance(v, footSlide) * (h + 0.25 * (1 - h));
+}
+var MAX_BACK = 0.8;
+function footPathPose(speedKmh, position, body, footSlide) {
   const T = body.thigh, S = body.shank, LEG = T + S;
-  const v = speedKmh / 3.6, run = runShare(v), move = movingShare(v);
+  const v = speedKmh / 3.6, move = movingShare(v);
   const fast = smoothstep(2.4, 6.2, v);
-  const d = stanceShare(v), foot = body.foot;
+  const foot = body.foot;
   const reach = LEG * (1 - 3e-3 * move);
-  const covered = v / HEIGHT_M * d / stridesPerSecond(speedKmh);
+  const run = runShare(v);
+  const perStance = v / HEIGHT_M / stridesPerSecond(speedKmh);
+  const coveredUnslid = perStance * stanceShare(v);
+  const landX = Math.min(coveredUnslid * lerp(0.33, 0.24, run), reach * 0.6);
+  let d = footPathStance(v, footSlide);
+  const longest = Math.max(coveredUnslid, landX + MAX_BACK * reach);
+  if (perStance * d > longest) {
+    d = longest / perStance;
+  }
+  const covered = perStance * d;
   const landPitch = move * lerp(-18, lerp(-10, 0, fast), run);
   const leavePitch = move * lerp(50, lerp(64, 72, fast), run);
   const heelOff = heelDownShare(v);
   const midPitch = move * lerp(8, 25, run);
   const peak = move * lerp(0.085 + 0.01 * v, 0.15 + 0.036 * (Math.max(v, 1.9) - 2), run);
-  const landX = Math.min(covered * lerp(0.33, 0.24, run), reach * 0.6);
   const leaveX = landX - covered + foot - foot * Math.cos(leavePitch * DEG);
   const leaveY = foot * Math.sin(leavePitch * DEG);
   const walkBounce = (p) => 0.015 * wave(2 * (p - 0.29));
@@ -507,22 +527,22 @@ function footPathPose(speedKmh, position, body) {
   pose.lift = Math.max(0, lowest);
   return pose;
 }
-function algorithmPose(id, speedKmh, position, body) {
+function algorithmPose(id, speedKmh, position, body, footSlide) {
   switch (id) {
     case "eased":
-      return easedPose(speedKmh, position);
+      return easedPose(speedKmh, position, footSlide);
     case "keys":
-      return keyPose(speedKmh, position);
+      return keyPose(speedKmh, position, footSlide);
     case "footpath":
-      return footPathPose(speedKmh, position, body);
+      return footPathPose(speedKmh, position, body, footSlide);
     case "curves":
     case "flatcurves":
     default:
-      return curvePose(speedKmh, position);
+      return curvePose(speedKmh, position, footSlide);
   }
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/skeleton.ts
+// plans/stick-figure/typescript/src/skeleton.ts
 function down(angle) {
   return { x: Math.sin(angle * DEG), y: -Math.cos(angle * DEG) };
 }
@@ -565,8 +585,8 @@ function skeleton(pose, body = DEFAULT_BODY, gradient = 0) {
   };
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/model.ts
-var DEFAULT_TUNING = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null };
+// plans/stick-figure/typescript/src/model.ts
+var DEFAULT_TUNING = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1 };
 var STEEPEST = 0.2;
 var FigureModel = class {
   constructor(setup = {}) {
@@ -582,7 +602,7 @@ var FigureModel = class {
     const t = this.tuning;
     const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh);
     const position = wrap(stridePosition);
-    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body);
+    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body, t.footSlide);
     const g = t.bend;
     if (g !== 1) {
       pose.lean *= g;
@@ -592,12 +612,12 @@ var FigureModel = class {
       }
     }
     if (t.maxLeanDeg !== null) {
-      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body).lean * g;
+      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, t.footSlide).lean * g;
       changeLean(pose, (top > 0.01 ? pose.lean * t.maxLeanDeg / top : 0) - pose.lean);
     }
     onSlope(pose, gradient, drawnKmh);
     if (this.algorithm === "flatcurves") {
-      holdFlat(pose, drawnKmh, position, gradient);
+      holdFlat(pose, drawnKmh, position, gradient, t.footSlide);
     }
     return landingFlat(pose, this.body, gradient);
   }
@@ -637,8 +657,8 @@ function onSlope(pose, gradient, speedKmh) {
   return pose;
 }
 var touchdowns = /* @__PURE__ */ new Map();
-function curvesTouchdown(speedKmh, gradient) {
-  const key = Math.round(speedKmh * 20) + ":" + Math.round(gradient * 1e3);
+function curvesTouchdown(speedKmh, gradient, footSlide) {
+  const key = Math.round(speedKmh * 20) + ":" + Math.round(gradient * 1e3) + ":" + Math.round(footSlide * 100);
   const known = touchdowns.get(key);
   if (known !== void 0) {
     return known;
@@ -646,7 +666,7 @@ function curvesTouchdown(speedKmh, gradient) {
   let found = 0;
   for (let k = 0; k < 90; k++) {
     const p = -0.15 + k * 5e-3;
-    const pose = onSlope(curvePose(speedKmh, wrap(p)), gradient, speedKmh);
+    const pose = onSlope(curvePose(speedKmh, wrap(p), footSlide), gradient, speedKmh);
     const leg = skeleton(pose, DEFAULT_BODY, gradient).legs[0];
     if (Math.min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 3e-3) {
       found = p;
@@ -656,12 +676,12 @@ function curvesTouchdown(speedKmh, gradient) {
   touchdowns.set(key, found);
   return found;
 }
-function holdFlat(pose, speedKmh, position, gradient) {
+function holdFlat(pose, speedKmh, position, gradient, footSlide) {
   const v = speedKmh / 3.6, move = movingShare(v);
   if (move <= 0) {
     return pose;
   }
-  const hold = 0.5 * footPathFlatShare(v), touch = curvesTouchdown(speedKmh, gradient);
+  const hold = 0.5 * footPathFlatShare(v, footSlide), touch = curvesTouchdown(speedKmh, gradient, footSlide);
   const slope = Math.atan(gradient) / DEG;
   for (let i = 0; i < 2; i++) {
     let p = wrap(position + 0.5 * i);
@@ -688,7 +708,7 @@ function landingFlat(pose, body, gradient) {
   return pose;
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/animation.ts
+// plans/stick-figure/typescript/src/animation.ts
 var FigureAnimation = class {
   constructor(model, speedKmh, gradient = 0, restingPosition = 0) {
     /** 1 = real time, 0.5 = half speed. */
@@ -739,7 +759,7 @@ var FigureAnimation = class {
   }
 };
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/drawing.ts
+// plans/stick-figure/typescript/src/drawing.ts
 var STYLES = [
   {
     id: "line",
@@ -840,7 +860,7 @@ function drawFigure(points, style, pxPerHeight2) {
   return { viewBox: VIEW_BOX, farOpacity: style.farOpacity, items };
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/svg.ts
+// plans/stick-figure/typescript/src/svg.ts
 var PAGE_COLOURS = {
   main: "currentColor",
   accent: "var(--fig-accent, currentColor)",
@@ -910,7 +930,7 @@ function animatedFigureSvg(frames, style, durationSeconds, options) {
   return svgFile(options, inner);
 }
 
-// ../tmp/claude-1000/s/457426382465/scratchpad/pre/stick-figure/typescript/src/apng.ts
+// plans/stick-figure/typescript/src/apng.ts
 var CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {

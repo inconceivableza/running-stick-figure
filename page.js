@@ -6,7 +6,8 @@
   var F = window.StickFigure;
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
-  var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient'];
+  var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
+    'footSlide'];
   var RATIOS = [
     { key: 'head', name: 'Head', min: 8, max: 36 },
     { key: 'neck', name: 'Neck', min: 0, max: 8 },
@@ -29,7 +30,7 @@
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
     algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text',
-    bend: 1.4, topKmh: 12, defaultPosition: 0.44,
+    bend: 1.4, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
     proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).proportions), maxLean: 20.5, gradient: 0,
@@ -115,7 +116,7 @@
     return new F.FigureModel({
       algorithm: view.algorithm || state.algorithm,
       proportions: preset ? preset.proportions : state.ratios,
-      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean }
+      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide }
     });
   }
   function poseOf(view, model) {
@@ -342,6 +343,7 @@
   bend.addEventListener('input', function () { state.bend = Number(bend.value); changed(); });
   top.addEventListener('input', function () { state.topKmh = Number(top.value); changed(); });
   $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
+  $('slide').addEventListener('input', function () { state.footSlide = Number($('slide').value); changed(); });
   $('gradient').addEventListener('input', function () { state.gradient = Number($('gradient').value); changed(); });
   $('ground').addEventListener('change', function () { state.ground = $('ground').checked; changed(); });
   $('setDefault').addEventListener('click', function () { state.defaultPosition = state.position; changed(); });
@@ -453,6 +455,7 @@
       bend: Math.round(state.bend * 100) / 100,
       fullestBendAtKmh: state.topKmh,
       maxForwardLeanDeg: state.maxLean,
+      footSlide: state.footSlide,
       gradientPercent: state.gradient,
       defaultStridePosition: Math.round(state.defaultPosition * 1000) / 1000,
       proportions: state.proportions,
@@ -520,6 +523,8 @@
     $('gradientOut').textContent = state.gradient === 0 ? 'Level' :
       (state.gradient > 0 ? '+' : '\u2212') + Math.abs(state.gradient) + '% ' + (state.gradient > 0 ? 'uphill' : 'downhill');
     $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
+    $('slide').value = state.footSlide;
+    $('slideOut').textContent = percent(state.footSlide) + ' of the stride\'s own';
     $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + ' km/h';
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });

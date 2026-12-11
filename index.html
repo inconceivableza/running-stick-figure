@@ -100,7 +100,12 @@
         <input type="range" id="lean" min="0" max="30" step="0.5">
         <output id="leanOut" for="lean"></output>
       </div>
-      <p class="hint">Bend scales all the joints, Forward lean sets the torso's lean at a sprint, and Fullest bend at sets the pace that is drawn as a sprint.</p>
+      <div class="slider">
+        <label for="slide">Foot slide</label>
+        <input type="range" id="slide" min="0.5" max="1.5" step="0.05">
+        <output id="slideOut" for="slide"></output>
+      </div>
+      <p class="hint">Bend scales all the joints, Forward lean sets the torso's lean at a sprint, Fullest bend at sets the pace that is drawn as a sprint, and Foot slide sets how far back a foot goes on the ground before it lifts.</p>
       <label class="check"><input type="checkbox" id="ground" checked> Ground marks move with the stride</label>
     </section>
   </div>

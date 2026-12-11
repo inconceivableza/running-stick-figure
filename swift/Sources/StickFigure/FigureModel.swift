@@ -4,16 +4,19 @@ import Foundation
 public let steepest = 0.2
 
 /// bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
-/// forward lean at the fullest bend on level ground (nil: the algorithm's own).
+/// forward lean at the fullest bend on level ground (nil: the algorithm's own). footSlide is how far a foot
+/// slides back on the ground before it lifts, as a share of the algorithm's own.
 public struct Tuning: Equatable {
     public var bend: Double
     public var fullestBendKmh: Double
     public var maxLeanDeg: Double?
+    public var footSlide: Double
 
-    public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil) {
+    public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil, footSlide: Double = 1) {
         self.bend = bend
         self.fullestBendKmh = fullestBendKmh
         self.maxLeanDeg = maxLeanDeg
+        self.footSlide = footSlide
     }
 }
 
@@ -39,7 +42,7 @@ public struct FigureModel {
         let t = tuning
         let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh)
         let position = wrap(stridePosition)
-        var pose = Algorithms.pose(algorithm, drawnKmh, position, body)
+        var pose = Algorithms.pose(algorithm, drawnKmh, position, body, t.footSlide)
         let g = t.bend
         if g != 1 {
             pose.lean *= g
@@ -51,11 +54,11 @@ public struct FigureModel {
             pose.ankle = pose.ankle.map { $0 * g }
         }
         if let maxLean = t.maxLeanDeg {
-            let top = Algorithms.pose(algorithm, topKmh, 0, body).lean * g
+            let top = Algorithms.pose(algorithm, topKmh, 0, body, t.footSlide).lean * g
             Self.changeLean(&pose, (top > 0.01 ? pose.lean * maxLean / top : 0) - pose.lean)
         }
         Self.onSlope(&pose, gradient, drawnKmh)
-        if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient) }
+        if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient, t.footSlide) }
         Self.landingFlat(&pose, body, gradient)
         return pose
     }
@@ -97,7 +100,7 @@ public struct FigureModel {
     }
 
     private struct TouchdownKey: Hashable {
-        let speed: Int, gradient: Int
+        let speed: Int, gradient: Int, footSlide: Int
     }
 
     private static let touchdownLock = NSLock()
@@ -106,8 +109,8 @@ public struct FigureModel {
     private static func jsRound(_ x: Double) -> Int { Int(floor(x + 0.5)) }
 
     /// Where in its stride the near foot of the Gait curves first touches the ground.
-    private static func curvesTouchdown(_ speedKmh: Double, _ gradient: Double) -> Double {
-        let key = TouchdownKey(speed: jsRound(speedKmh * 20), gradient: jsRound(gradient * 1000))
+    private static func curvesTouchdown(_ speedKmh: Double, _ gradient: Double, _ footSlide: Double) -> Double {
+        let key = TouchdownKey(speed: jsRound(speedKmh * 20), gradient: jsRound(gradient * 1000), footSlide: jsRound(footSlide * 100))
         touchdownLock.lock()
         let known = touchdowns[key]
         touchdownLock.unlock()
@@ -115,7 +118,7 @@ public struct FigureModel {
         var found = 0.0
         for k in 0..<90 {
             let p = -0.15 + Double(k) * 0.005
-            var pose = Algorithms.curvePose(speedKmh, wrap(p))
+            var pose = Algorithms.curvePose(speedKmh, wrap(p), footSlide)
             onSlope(&pose, gradient, speedKmh)
             let leg = skeleton(pose, body: .standard, gradient: gradient).legs[0]
             if min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003 {
@@ -130,10 +133,10 @@ public struct FigureModel {
     }
 
     /// Each foot held flat on the ground from its touchdown for half as long as Foot path's lies flat.
-    private static func holdFlat(_ pose: inout Pose, _ speedKmh: Double, _ position: Double, _ gradient: Double) {
+    private static func holdFlat(_ pose: inout Pose, _ speedKmh: Double, _ position: Double, _ gradient: Double, _ footSlide: Double) {
         let v = speedKmh / 3.6, move = Stride.movingShare(v)
         if move <= 0 { return }
-        let hold = 0.5 * Algorithms.footPathFlatShare(v), touch = curvesTouchdown(speedKmh, gradient)
+        let hold = 0.5 * Algorithms.footPathFlatShare(v, footSlide), touch = curvesTouchdown(speedKmh, gradient, footSlide)
         let slope = atan(gradient) / deg
         for i in 0..<2 {
             var p = wrap(position + 0.5 * Double(i))

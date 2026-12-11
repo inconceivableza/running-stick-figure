@@ -18,10 +18,12 @@ STEEPEST = 0.2
 @dataclass(frozen=True)
 class Tuning:
     """bend scales every joint's angle. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
-    trunk's lean at the fullest bend on level ground (None: the algorithm's own)."""
+    trunk's lean at the fullest bend on level ground (None: the algorithm's own). foot_slide is how far a
+    foot slides back on the ground before it lifts, as a share of the algorithm's own."""
     bend: float = 1.0
     fullest_bend_kmh: float = TOP_KMH
     max_lean_deg: Optional[float] = None
+    foot_slide: float = 1.0
 
 
 DEFAULT_TUNING = Tuning()
@@ -45,7 +47,7 @@ class FigureModel:
         t = self.tuning
         drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh)
         position = wrap(stride_position)
-        pose = algorithm_pose(self.algorithm, drawn_kmh, position, self.body)
+        pose = algorithm_pose(self.algorithm, drawn_kmh, position, self.body, t.foot_slide)
         g = t.bend
         if g != 1:
             pose.lean *= g
@@ -54,11 +56,11 @@ class FigureModel:
                 pair = getattr(pose, key)
                 setattr(pose, key, [pair[0] * g, pair[1] * g])
         if t.max_lean_deg is not None:
-            top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body).lean * g
+            top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body, t.foot_slide).lean * g
             _change_lean(pose, (pose.lean * t.max_lean_deg / top if top > 0.01 else 0) - pose.lean)
         _on_slope(pose, gradient, drawn_kmh)
         if self.algorithm == 'flatcurves':
-            _hold_flat(pose, drawn_kmh, position, gradient)
+            _hold_flat(pose, drawn_kmh, position, gradient, t.foot_slide)
         return _landing_flat(pose, self.body, gradient)
 
     def points(self, pose, gradient=0.0):
@@ -101,15 +103,15 @@ def _on_slope(pose, gradient, speed_kmh):
 _touchdowns = {}
 
 
-def _curves_touchdown(speed_kmh, gradient):
+def _curves_touchdown(speed_kmh, gradient, foot_slide):
     """Where in its stride the near foot of the Gait curves first touches the ground."""
-    key = (round(speed_kmh * 20), round(gradient * 1000))
+    key = (round(speed_kmh * 20), round(gradient * 1000), round(foot_slide * 100))
     if key in _touchdowns:
         return _touchdowns[key]
     found = 0.0
     for k in range(90):
         p = -0.15 + k * 0.005
-        pose = _on_slope(curve_pose(speed_kmh, wrap(p)), gradient, speed_kmh)
+        pose = _on_slope(curve_pose(speed_kmh, wrap(p), foot_slide), gradient, speed_kmh)
         leg = skeleton(pose, DEFAULT_BODY, gradient).legs[0]
         if min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003:
             found = p
@@ -118,14 +120,14 @@ def _curves_touchdown(speed_kmh, gradient):
     return found
 
 
-def _hold_flat(pose, speed_kmh, position, gradient):
+def _hold_flat(pose, speed_kmh, position, gradient, foot_slide):
     """Each foot held flat on the ground from its touchdown for half as long as Foot path's lies flat."""
     v = speed_kmh / 3.6
     move = moving_share(v)
     if move <= 0:
         return pose
-    hold = 0.5 * foot_path_flat_share(v)
-    touch = _curves_touchdown(speed_kmh, gradient)
+    hold = 0.5 * foot_path_flat_share(v, foot_slide)
+    touch = _curves_touchdown(speed_kmh, gradient, foot_slide)
     slope = math.atan(gradient) / DEG
     for i in range(2):
         p = wrap(position + 0.5 * i)

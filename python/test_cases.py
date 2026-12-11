@@ -18,7 +18,8 @@ TOL = CASES['tolerance']
 
 
 def tuning_of(t):
-    return sf.Tuning(bend=t['bend'], fullest_bend_kmh=t['fullestBendKmh'], max_lean_deg=t['maxLeanDeg'])
+    return sf.Tuning(bend=t['bend'], fullest_bend_kmh=t['fullestBendKmh'], max_lean_deg=t['maxLeanDeg'],
+                     foot_slide=t['footSlide'])
 
 
 def model_of(case):

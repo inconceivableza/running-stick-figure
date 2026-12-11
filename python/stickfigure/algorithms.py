@@ -35,6 +35,12 @@ def algorithm_info(algorithm_id):
     return None
 
 
+def _slid(leg, foot_slide):
+    """A thigh behind (negative) goes further back by foot_slide, so the foot slides further back before it lifts."""
+    thigh, knee, ankle = leg
+    return (thigh * foot_slide, knee, ankle) if thigh < 0 else leg
+
+
 def _build_pose(position, lean, neck, lift, leg, arm):
     """The far side does what the near side does, half a stride later. leg(p) gives (thigh from straight
     down, knee, ankle); arm(p) gives (shoulder, elbow) for its own side's leg position."""
@@ -47,13 +53,13 @@ def _build_pose(position, lean, neck, lift, leg, arm):
 
 # ---- Eased bend ----
 
-def _eased_pose(speed_kmh, position):
+def _eased_pose(speed_kmh, position, foot_slide):
     b = clamp((max(speed_kmh, 0) / TOP_KMH) ** 0.6, 0, 1.1)
 
     def leg(p):
         kick = (1 + wave(p - 0.66)) / 2
-        return (b * (14 + 46 * wave(p - 0.86)), b * (20 + 105 * kick * kick),
-                b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05)))
+        return _slid((b * (14 + 46 * wave(p - 0.86)), b * (20 + 105 * kick * kick),
+                      b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05))), foot_slide)
 
     def arm(p):
         return (b * (-6 + 50 * wave(p - 0.36)), b * (92 + 16 * wave(p - 0.36)))
@@ -86,7 +92,7 @@ _GAITS = (
 )
 
 
-def _key_pose(speed_kmh, position):
+def _key_pose(speed_kmh, position, foot_slide):
     i = 0
     while i < len(_GAITS) - 2 and speed_kmh > _GAITS[i + 1]['kmh']:
         i += 1
@@ -97,7 +103,7 @@ def _key_pose(speed_kmh, position):
         return lerp(through_keys(g0[name], p), through_keys(g1[name], p), t)
 
     def leg(p):
-        return (mix('thigh', p), mix('knee', p), mix('ankle', p))
+        return _slid((mix('thigh', p), mix('knee', p), mix('ankle', p)), foot_slide)
 
     def arm(p):
         return (mix('shoulder', p), mix('elbow', p))
@@ -122,17 +128,22 @@ def _arm_curves(v):
     return lambda p: (through_turns([(0.02, back), (0.52, fwd)], p), through_turns([(0.02, bent_back), (0.52, bent_fwd)], p))
 
 
-def curve_pose(speed_kmh, position):
+def _slid_run_stance(v, foot_slide):
+    d = run_stance(v)
+    return d if foot_slide == 1 else clamp(d * foot_slide, 0.1, 0.6)
+
+
+def curve_pose(speed_kmh, position, foot_slide):
     v = speed_kmh / 3.6
     run, move = run_share(v), moving_share(v)
-    vw, vr, d = min(v, 2.4), max(v, 1.9) - 2, run_stance(v)
+    vw, vr, d = min(v, 2.4), max(v, 1.9) - 2, _slid_run_stance(v, foot_slide)
     walk = {
-        'thigh': [(0.52, -(6 + 9 * vw)), (0.87, 14 + 9 * vw)],
+        'thigh': [(0.52, -(6 + 9 * vw) * foot_slide), (0.87, 14 + 9 * vw)],
         'knee': [(0.13, 8 + 7 * vw), (0.40, 4), (0.73, 56 + 9 * vw), (0.97, 3)],
         'ankle': [(0.08, -5), (0.46, 11), (0.63, -(12 + 5 * vw)), (0.73, 3)],
     }
     running = {
-        'thigh': [(d + 0.04, -(16 + 2.6 * vr)), (d + 0.72 * (1 - d), min(66, 22 + 6.5 * vr))],
+        'thigh': [(d + 0.04, -(16 + 2.6 * vr) * foot_slide), (d + 0.72 * (1 - d), min(66, 22 + 6.5 * vr))],
         'knee': [(0.4 * d, 38 + vr), (0.95 * d, 14 + vr), (d + 0.47 * (1 - d), min(135, 72 + 11 * vr)), (0.97, 12 + 1.5 * vr)],
         'ankle': [(0, 8 - 2.5 * vr), (0.5 * d, 22 + 0.8 * vr), (d + 0.02, -(16 + 2.5 * vr)), (d + 0.5 * (1 - d), 3)],
     }
@@ -160,27 +171,42 @@ def heel_down_share(v):
     return lerp(0.58, lerp(0.5, 0.3, smoothstep(2.4, 6.2, v)), run_share(v))
 
 
-def foot_path_flat_share(v):
+def foot_path_stance(v, foot_slide):
+    d = stance_share(v)
+    return d if foot_slide == 1 else clamp(d * foot_slide, 0.1, 0.85)
+
+
+def foot_path_flat_share(v, foot_slide):
     """The share of the stride for which Foot path's foot lies flat."""
     h = heel_down_share(v)
-    return stance_share(v) * (h + 0.25 * (1 - h))
+    return foot_path_stance(v, foot_slide) * (h + 0.25 * (1 - h))
 
 
-def _foot_path_pose(speed_kmh, position, body):
+MAX_BACK = 0.8
+"""How far behind the hip a foot may leave the ground, as a share of the leg's reach."""
+
+
+def _foot_path_pose(speed_kmh, position, body, foot_slide):
     T, S = body.thigh, body.shank
     LEG = T + S
     v = speed_kmh / 3.6
     run, move = run_share(v), moving_share(v)
     fast = smoothstep(2.4, 6.2, v)
-    d, foot = stance_share(v), body.foot
+    foot = body.foot
     reach = LEG * (1 - 0.003 * move)
-    covered = v / HEIGHT_M * d / strides_per_second(speed_kmh)
+    per_stance = v / HEIGHT_M / strides_per_second(speed_kmh)
+    covered_unslid = per_stance * stance_share(v)
+    land_x = min(covered_unslid * lerp(0.33, 0.24, run), reach * 0.6)
+    d = foot_path_stance(v, foot_slide)
+    longest = max(covered_unslid, land_x + MAX_BACK * reach)
+    if per_stance * d > longest:
+        d = longest / per_stance
+    covered = per_stance * d
     land_pitch = move * lerp(-18, lerp(-10, 0, fast), run)
     leave_pitch = move * lerp(50, lerp(64, 72, fast), run)
     heel_off = heel_down_share(v)
     mid_pitch = move * lerp(8, 25, run)
     peak = move * lerp(0.085 + 0.01 * v, 0.15 + 0.036 * (max(v, 1.9) - 2), run)
-    land_x = min(covered * lerp(0.33, 0.24, run), reach * 0.6)
     leave_x = land_x - covered + foot - foot * math.cos(leave_pitch * DEG)
     leave_y = foot * math.sin(leave_pitch * DEG)
 
@@ -236,12 +262,12 @@ def _foot_path_pose(speed_kmh, position, body):
     return pose
 
 
-def algorithm_pose(algorithm_id, speed_kmh, position, body):
+def algorithm_pose(algorithm_id, speed_kmh, position, body, foot_slide):
     """An algorithm's pose on level ground, before the tuning's bend and lean."""
     if algorithm_id == 'eased':
-        return _eased_pose(speed_kmh, position)
+        return _eased_pose(speed_kmh, position, foot_slide)
     if algorithm_id == 'keys':
-        return _key_pose(speed_kmh, position)
+        return _key_pose(speed_kmh, position, foot_slide)
     if algorithm_id == 'footpath':
-        return _foot_path_pose(speed_kmh, position, body)
-    return curve_pose(speed_kmh, position)
+        return _foot_path_pose(speed_kmh, position, body, foot_slide)
+    return curve_pose(speed_kmh, position, foot_slide)

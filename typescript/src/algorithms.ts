@@ -33,6 +33,12 @@ export function algorithmInfo(id: string): AlgorithmInfo | undefined {
 interface LegAngles { thigh: number; knee: number; ankle: number }
 interface ArmAngles { shoulder: number; elbow: number }
 
+/** A leg's thigh angle is from straight down, forward positive. A thigh behind (negative) goes further
+ * back by footSlide, so the foot slides further back before it lifts. */
+function slid(leg: LegAngles, footSlide: number): LegAngles {
+  return leg.thigh < 0 ? { thigh: leg.thigh * footSlide, knee: leg.knee, ankle: leg.ankle } : leg;
+}
+
 // The far side does what the near side does, half a stride later. leg(p) gives the thigh's angle from
 // straight down with the knee and ankle bends; arm(p) is given its own side's leg position.
 function buildPose(position: number, lean: number, neck: number, lift: number,
@@ -51,15 +57,15 @@ function buildPose(position: number, lean: number, neck: number, lift: number,
 
 // ---- Eased bend: one stride, scaled by a single bend factor ----
 
-function easedPose(speedKmh: number, position: number): Pose {
+function easedPose(speedKmh: number, position: number, footSlide: number): Pose {
   const b = clamp(Math.pow(Math.max(speedKmh, 0) / TOP_KMH, 0.6), 0, 1.1);
   const leg = (p: number): LegAngles => {
     const kick = (1 + wave(p - 0.66)) / 2;
-    return {
+    return slid({
       thigh: b * (14 + 46 * wave(p - 0.86)),
       knee: b * (20 + 105 * kick * kick),
       ankle: b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05))
-    };
+    }, footSlide);
   };
   const arm = (p: number): ArmAngles => ({ shoulder: b * (-6 + 50 * wave(p - 0.36)), elbow: b * (92 + 16 * wave(p - 0.36)) });
   const lean = 16 * b;
@@ -97,15 +103,15 @@ const GAITS: readonly Gait[] = [
     elbow: [72, 80, 95, 108, 112, 102, 88, 74], lift: [0, 0, 0.03, 0.05] }
 ];
 
-function keyPose(speedKmh: number, position: number): Pose {
+function keyPose(speedKmh: number, position: number, footSlide: number): Pose {
   let i = 0;
   while (i < GAITS.length - 2 && speedKmh > GAITS[i + 1].kmh) { i++; }
   const g0 = GAITS[i], g1 = GAITS[i + 1];
   const t = clamp((speedKmh - g0.kmh) / (g1.kmh - g0.kmh), 0, 1);
   const mix = (keys: (g: Gait) => number[], p: number): number => lerp(throughKeys(keys(g0), p), throughKeys(keys(g1), p), t);
-  const leg = (p: number): LegAngles => ({
+  const leg = (p: number): LegAngles => slid({
     thigh: mix((g) => g.thigh, p), knee: mix((g) => g.knee, p), ankle: mix((g) => g.ankle, p)
-  });
+  }, footSlide);
   const arm = (p: number): ArmAngles => ({ shoulder: mix((g) => g.shoulder, p), elbow: mix((g) => g.elbow, p) });
   return buildPose(position, lerp(g0.lean, g1.lean, t), lerp(g0.neck, g1.neck, t), mix((g) => g.lift, position * 2), leg, arm);
 }
@@ -130,16 +136,22 @@ function armCurves(v: number): (p: number) => ArmAngles {
   });
 }
 
-export function curvePose(speedKmh: number, position: number): Pose {
+/** The running stance share with the foot slide: a longer slide keeps the foot down longer. */
+function slidRunStance(v: number, footSlide: number): number {
+  const d = runStance(v);
+  return footSlide === 1 ? d : clamp(d * footSlide, 0.1, 0.6);
+}
+
+export function curvePose(speedKmh: number, position: number, footSlide: number): Pose {
   const v = speedKmh / 3.6, run = runShare(v), move = movingShare(v);
-  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = runStance(v);
+  const vw = Math.min(v, 2.4), vr = Math.max(v, 1.9) - 2, d = slidRunStance(v, footSlide);
   const walk: Record<'thigh' | 'knee' | 'ankle', Turn[]> = {
-    thigh: [[0.52, -(6 + 9 * vw)], [0.87, 14 + 9 * vw]],
+    thigh: [[0.52, -(6 + 9 * vw) * footSlide], [0.87, 14 + 9 * vw]],
     knee: [[0.13, 8 + 7 * vw], [0.40, 4], [0.73, 56 + 9 * vw], [0.97, 3]],
     ankle: [[0.08, -5], [0.46, 11], [0.63, -(12 + 5 * vw)], [0.73, 3]]
   };
   const running: Record<'thigh' | 'knee' | 'ankle', Turn[]> = {
-    thigh: [[d + 0.04, -(16 + 2.6 * vr)], [d + 0.72 * (1 - d), Math.min(66, 22 + 6.5 * vr)]],
+    thigh: [[d + 0.04, -(16 + 2.6 * vr) * footSlide], [d + 0.72 * (1 - d), Math.min(66, 22 + 6.5 * vr)]],
     knee: [[0.4 * d, 38 + vr], [0.95 * d, 14 + vr], [d + 0.47 * (1 - d), Math.min(135, 72 + 11 * vr)], [0.97, 12 + 1.5 * vr]],
     ankle: [[0, 8 - 2.5 * vr], [0.5 * d, 22 + 0.8 * vr], [d + 0.02, -(16 + 2.5 * vr)], [d + 0.5 * (1 - d), 3]]
   };
@@ -166,27 +178,44 @@ export function heelDownShare(v: number): number {
   return lerp(0.58, lerp(0.5, 0.3, smoothstep(2.4, 6.2, v)), runShare(v));
 }
 
-/** The share of the stride for which Foot path's foot lies flat: from its landing until its heel has
- * risen visibly, a quarter of the way through the rest of the stance (the heel rises slowly at first). */
-export function footPathFlatShare(v: number): number {
-  const h = heelDownShare(v);
-  return stanceShare(v) * (h + 0.25 * (1 - h));
+/** Foot path's stance share with the foot slide. */
+export function footPathStance(v: number, footSlide: number): number {
+  const d = stanceShare(v);
+  return footSlide === 1 ? d : clamp(d * footSlide, 0.1, 0.85);
 }
 
-function footPathPose(speedKmh: number, position: number, body: Body): Pose {
+/** The share of the stride for which Foot path's foot lies flat: from its landing until its heel has
+ * risen visibly, a quarter of the way through the rest of the stance (the heel rises slowly at first). */
+export function footPathFlatShare(v: number, footSlide: number): number {
+  const h = heelDownShare(v);
+  return footPathStance(v, footSlide) * (h + 0.25 * (1 - h));
+}
+
+/** How far behind the hip a foot may leave the ground, as a share of the leg's reach. */
+const MAX_BACK = 0.8;
+
+function footPathPose(speedKmh: number, position: number, body: Body, footSlide: number): Pose {
   const T = body.thigh, S = body.shank, LEG = T + S;
-  const v = speedKmh / 3.6, run = runShare(v), move = movingShare(v);
+  const v = speedKmh / 3.6, move = movingShare(v);
   const fast = smoothstep(2.4, 6.2, v);
-  const d = stanceShare(v), foot = body.foot;
+  const foot = body.foot;
   const reach = LEG * (1 - 0.003 * move);                            // the knee never quite locks on the move
-  // The ground a foot covers while it is down: speed x time on the ground.
-  const covered = v / HEIGHT_M * d / stridesPerSecond(speedKmh);
+  const run = runShare(v);
+  // The ground a foot covers while it is down: speed x time on the ground. The landing is placed from the
+  // stance without the slide, so a longer slide takes the foot further back, not further forward; and no
+  // further back than MAX_BACK of the leg, beyond which the hip would have to sink to reach it.
+  const perStance = v / HEIGHT_M / stridesPerSecond(speedKmh);
+  const coveredUnslid = perStance * stanceShare(v);
+  const landX = Math.min(coveredUnslid * lerp(0.33, 0.24, run), reach * 0.6);
+  let d = footPathStance(v, footSlide);
+  const longest = Math.max(coveredUnslid, landX + MAX_BACK * reach);
+  if (perStance * d > longest) { d = longest / perStance; }
+  const covered = perStance * d;
   const landPitch = move * lerp(-18, lerp(-10, 0, fast), run);      // toes up as the heel lands
   const leavePitch = move * lerp(50, lerp(64, 72, fast), run);      // heel up as the toe leaves
   const heelOff = heelDownShare(v);                                  // share of the stance with the heel down
   const midPitch = move * lerp(8, 25, run);
   const peak = move * lerp(0.085 + 0.01 * v, 0.15 + 0.036 * (Math.max(v, 1.9) - 2), run);
-  const landX = Math.min(covered * lerp(0.33, 0.24, run), reach * 0.6);
   const leaveX = landX - covered + foot - foot * Math.cos(leavePitch * DEG);
   const leaveY = foot * Math.sin(leavePitch * DEG);
 
@@ -245,13 +274,13 @@ function footPathPose(speedKmh: number, position: number, body: Body): Pose {
 }
 
 /** An algorithm's pose on level ground, before the tuning's bend and lean. */
-export function algorithmPose(id: AlgorithmId, speedKmh: number, position: number, body: Body): Pose {
+export function algorithmPose(id: AlgorithmId, speedKmh: number, position: number, body: Body, footSlide: number): Pose {
   switch (id) {
-    case 'eased': return easedPose(speedKmh, position);
-    case 'keys': return keyPose(speedKmh, position);
-    case 'footpath': return footPathPose(speedKmh, position, body);
+    case 'eased': return easedPose(speedKmh, position, footSlide);
+    case 'keys': return keyPose(speedKmh, position, footSlide);
+    case 'footpath': return footPathPose(speedKmh, position, body, footSlide);
     case 'curves':
     case 'flatcurves':
-    default: return curvePose(speedKmh, position);
+    default: return curvePose(speedKmh, position, footSlide);
   }
 }

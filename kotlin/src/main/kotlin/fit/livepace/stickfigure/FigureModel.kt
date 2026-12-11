@@ -11,12 +11,14 @@ const val STEEPEST = 0.2
 
 /**
  * bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
- * forward lean at the fullest bend on level ground (null: the algorithm's own).
+ * forward lean at the fullest bend on level ground (null: the algorithm's own). footSlide is how far a foot
+ * slides back on the ground before it lifts, as a share of the algorithm's own.
  */
 data class Tuning(
     val bend: Double = 1.0,
     val fullestBendKmh: Double = TOP_KMH,
     val maxLeanDeg: Double? = null,
+    val footSlide: Double = 1.0,
 )
 
 /**
@@ -37,7 +39,7 @@ class FigureModel(
         val t = tuning
         val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), t.fullestBendKmh)
         val position = wrap(stridePosition)
-        val pose = Algorithms.pose(algorithm, drawnKmh, position, body)
+        val pose = Algorithms.pose(algorithm, drawnKmh, position, body, t.footSlide)
         val g = t.bend
         if (g != 1.0) {
             pose.lean *= g
@@ -49,11 +51,11 @@ class FigureModel(
         }
         val maxLean = t.maxLeanDeg
         if (maxLean != null) {
-            val top = Algorithms.pose(algorithm, TOP_KMH, 0.0, body).lean * g
+            val top = Algorithms.pose(algorithm, TOP_KMH, 0.0, body, t.footSlide).lean * g
             changeLean(pose, (if (top > 0.01) pose.lean * maxLean / top else 0.0) - pose.lean)
         }
         onSlope(pose, gradient, drawnKmh)
-        if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient)
+        if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient, t.footSlide)
         return landingFlat(pose, body, gradient)
     }
 
@@ -94,16 +96,16 @@ class FigureModel(
             return pose
         }
 
-        private val touchdowns = HashMap<Pair<Long, Long>, Double>()
+        private val touchdowns = HashMap<Triple<Long, Long, Long>, Double>()
 
         /** Where in its stride the near foot of the Gait curves first touches the ground. */
-        fun curvesTouchdown(speedKmh: Double, gradient: Double): Double {
-            val key = Pair(jsRound(speedKmh * 20), jsRound(gradient * 1000))
+        fun curvesTouchdown(speedKmh: Double, gradient: Double, footSlide: Double): Double {
+            val key = Triple(jsRound(speedKmh * 20), jsRound(gradient * 1000), jsRound(footSlide * 100))
             synchronized(touchdowns) { touchdowns[key]?.let { return it } }
             var found = 0.0
             for (k in 0 until 90) {
                 val p = -0.15 + k * 0.005
-                val pose = onSlope(Algorithms.curvePose(speedKmh, wrap(p)), gradient, speedKmh)
+                val pose = onSlope(Algorithms.curvePose(speedKmh, wrap(p), footSlide), gradient, speedKmh)
                 val leg = skeleton(pose, DEFAULT_BODY, gradient).legs[0]
                 if (min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003) {
                     found = p
@@ -117,12 +119,12 @@ class FigureModel(
         private fun jsRound(x: Double): Long = kotlin.math.floor(x + 0.5).roundToLong()
 
         /** Each foot held flat on the ground from its touchdown for half as long as Foot path's lies flat. */
-        fun holdFlat(pose: Pose, speedKmh: Double, position: Double, gradient: Double): Pose {
+        fun holdFlat(pose: Pose, speedKmh: Double, position: Double, gradient: Double, footSlide: Double): Pose {
             val v = speedKmh / 3.6
             val move = Stride.movingShare(v)
             if (move <= 0) return pose
-            val hold = 0.5 * Algorithms.footPathFlatShare(v)
-            val touch = curvesTouchdown(speedKmh, gradient)
+            val hold = 0.5 * Algorithms.footPathFlatShare(v, footSlide)
+            val touch = curvesTouchdown(speedKmh, gradient, footSlide)
             val slope = atan(gradient) / DEG
             for (i in 0..1) {
                 var p = wrap(position + 0.5 * i)

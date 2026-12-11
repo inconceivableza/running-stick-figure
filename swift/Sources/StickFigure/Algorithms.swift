@@ -51,6 +51,11 @@ struct ArmAngles {
 
 enum Algorithms {
 
+    /// A thigh behind (negative) goes further back by footSlide, so the foot slides further back before it lifts.
+    private static func slid(_ leg: LegAngles, _ footSlide: Double) -> LegAngles {
+        leg.thigh < 0 ? LegAngles(thigh: leg.thigh * footSlide, knee: leg.knee, ankle: leg.ankle) : leg
+    }
+
     /// The far side does what the near side does, half a stride later.
     private static func buildPose(_ position: Double, lean: Double, neck: Double, lift: Double,
                                   leg: (Double) -> LegAngles, arm: (Double) -> ArmAngles) -> Pose {
@@ -66,12 +71,12 @@ enum Algorithms {
 
     // MARK: Eased bend
 
-    private static func easedPose(_ speedKmh: Double, _ position: Double) -> Pose {
+    private static func easedPose(_ speedKmh: Double, _ position: Double, _ footSlide: Double) -> Pose {
         let b = clamp(pow(max(speedKmh, 0) / topKmh, 0.6), 0, 1.1)
         let leg = { (p: Double) -> LegAngles in
             let kick = (1 + wave(p - 0.66)) / 2
             let ankle = b * (-6 + 12 * wave(2 * (p - 0.12)) + 10 * wave(p - 0.05))
-            return LegAngles(thigh: b * (14 + 46 * wave(p - 0.86)), knee: b * (20 + 105 * kick * kick), ankle: ankle)
+            return slid(LegAngles(thigh: b * (14 + 46 * wave(p - 0.86)), knee: b * (20 + 105 * kick * kick), ankle: ankle), footSlide)
         }
         let arm = { (p: Double) in ArmAngles(shoulder: b * (-6 + 50 * wave(p - 0.36)), elbow: b * (92 + 16 * wave(p - 0.36))) }
         let lean = 16 * b
@@ -108,14 +113,14 @@ enum Algorithms {
              elbow: [72, 80, 95, 108, 112, 102, 88, 74], lift: [0, 0, 0.03, 0.05])
     ]
 
-    private static func keyPose(_ speedKmh: Double, _ position: Double) -> Pose {
+    private static func keyPose(_ speedKmh: Double, _ position: Double, _ footSlide: Double) -> Pose {
         var i = 0
         while i < gaits.count - 2 && speedKmh > gaits[i + 1].kmh { i += 1 }
         let g0 = gaits[i], g1 = gaits[i + 1]
         let t = clamp((speedKmh - g0.kmh) / (g1.kmh - g0.kmh), 0, 1)
         func mix(_ keys: (Gait) -> [Double], _ p: Double) -> Double { lerp(throughKeys(keys(g0), p), throughKeys(keys(g1), p), t) }
         let leg = { (p: Double) in
-            LegAngles(thigh: mix({ $0.thigh }, p), knee: mix({ $0.knee }, p), ankle: mix({ $0.ankle }, p))
+            slid(LegAngles(thigh: mix({ $0.thigh }, p), knee: mix({ $0.knee }, p), ankle: mix({ $0.ankle }, p)), footSlide)
         }
         let arm = { (p: Double) in ArmAngles(shoulder: mix({ $0.shoulder }, p), elbow: mix({ $0.elbow }, p)) }
         return buildPose(position, lean: lerp(g0.lean, g1.lean, t), neck: lerp(g0.neck, g1.neck, t),
@@ -141,14 +146,19 @@ enum Algorithms {
         }
     }
 
-    static func curvePose(_ speedKmh: Double, _ position: Double) -> Pose {
+    private static func slidRunStance(_ v: Double, _ footSlide: Double) -> Double {
+        let d = Stride.runStance(v)
+        return footSlide == 1 ? d : clamp(d * footSlide, 0.1, 0.6)
+    }
+
+    static func curvePose(_ speedKmh: Double, _ position: Double, _ footSlide: Double) -> Pose {
         let v = speedKmh / 3.6
         let run = Stride.runShare(v), move = Stride.movingShare(v)
-        let vw = min(v, 2.4), vr = max(v, 1.9) - 2, d = Stride.runStance(v)
-        let walkThigh: [(Double, Double)] = [(0.52, -(6 + 9 * vw)), (0.87, 14 + 9 * vw)]
+        let vw = min(v, 2.4), vr = max(v, 1.9) - 2, d = slidRunStance(v, footSlide)
+        let walkThigh: [(Double, Double)] = [(0.52, -(6 + 9 * vw) * footSlide), (0.87, 14 + 9 * vw)]
         let walkKnee: [(Double, Double)] = [(0.13, 8 + 7 * vw), (0.40, 4), (0.73, 56 + 9 * vw), (0.97, 3)]
         let walkAnkle: [(Double, Double)] = [(0.08, -5), (0.46, 11), (0.63, -(12 + 5 * vw)), (0.73, 3)]
-        let runThigh: [(Double, Double)] = [(d + 0.04, -(16 + 2.6 * vr)), (d + 0.72 * (1 - d), min(66, 22 + 6.5 * vr))]
+        let runThigh: [(Double, Double)] = [(d + 0.04, -(16 + 2.6 * vr) * footSlide), (d + 0.72 * (1 - d), min(66, 22 + 6.5 * vr))]
         let runKnee: [(Double, Double)] = [(0.4 * d, 38 + vr), (0.95 * d, 14 + vr), (d + 0.47 * (1 - d), min(135, 72 + 11 * vr)),
                                            (0.97, 12 + 1.5 * vr)]
         let runAnkle: [(Double, Double)] = [(0, 8 - 2.5 * vr), (0.5 * d, 22 + 0.8 * vr), (d + 0.02, -(16 + 2.5 * vr)),
@@ -179,11 +189,19 @@ enum Algorithms {
         lerp(0.58, lerp(0.5, 0.3, smoothstep(2.4, 6.2, v)), Stride.runShare(v))
     }
 
-    /// The share of the stride for which Foot path's foot lies flat.
-    static func footPathFlatShare(_ v: Double) -> Double {
-        let h = heelDownShare(v)
-        return Stride.stanceShare(v) * (h + 0.25 * (1 - h))
+    static func footPathStance(_ v: Double, _ footSlide: Double) -> Double {
+        let d = Stride.stanceShare(v)
+        return footSlide == 1 ? d : clamp(d * footSlide, 0.1, 0.85)
     }
+
+    /// The share of the stride for which Foot path's foot lies flat.
+    static func footPathFlatShare(_ v: Double, _ footSlide: Double) -> Double {
+        let h = heelDownShare(v)
+        return footPathStance(v, footSlide) * (h + 0.25 * (1 - h))
+    }
+
+    /// How far behind the hip a foot may leave the ground, as a share of the leg's reach.
+    private static let maxBack = 0.8
 
     private struct FootPathShape {
         let d: Double, foot: Double, covered: Double, landPitch: Double, leavePitch: Double, heelOff: Double
@@ -215,16 +233,21 @@ enum Algorithms {
         }
     }
 
-    private static func footPathPose(_ speedKmh: Double, _ position: Double, _ body: Body) -> Pose {
+    private static func footPathPose(_ speedKmh: Double, _ position: Double, _ body: Body, _ footSlide: Double) -> Pose {
         let tl = body.thigh, sl = body.shank, legLength = tl + sl
         let v = speedKmh / 3.6
         let run = Stride.runShare(v), move = Stride.movingShare(v)
         let fast = smoothstep(2.4, 6.2, v)
-        let d = Stride.stanceShare(v), foot = body.foot
+        let foot = body.foot
         let reach = legLength * (1 - 0.003 * move)
-        let covered = v / heightM * d / Stride.stridesPerSecond(speedKmh)
+        let perStance = v / heightM / Stride.stridesPerSecond(speedKmh)
+        let coveredUnslid = perStance * Stride.stanceShare(v)
+        let landX = min(coveredUnslid * lerp(0.33, 0.24, run), reach * 0.6)
+        var d = footPathStance(v, footSlide)
+        let longest = max(coveredUnslid, landX + maxBack * reach)
+        if perStance * d > longest { d = longest / perStance }
+        let covered = perStance * d
         let leavePitch = move * lerp(50, lerp(64, 72, fast), run)
-        let landX = min(covered * lerp(0.33, 0.24, run), reach * 0.6)
         let shape = FootPathShape(
             d: d, foot: foot, covered: covered, landPitch: move * lerp(-18, lerp(-10, 0, fast), run), leavePitch: leavePitch,
             heelOff: heelDownShare(v), midPitch: move * lerp(8, 25, run),
@@ -262,12 +285,12 @@ enum Algorithms {
     }
 
     /// An algorithm's pose on level ground, before the tuning's bend and lean.
-    static func pose(_ algorithm: Algorithm, _ speedKmh: Double, _ position: Double, _ body: Body) -> Pose {
+    static func pose(_ algorithm: Algorithm, _ speedKmh: Double, _ position: Double, _ body: Body, _ footSlide: Double) -> Pose {
         switch algorithm {
-        case .eased: return easedPose(speedKmh, position)
-        case .keys: return keyPose(speedKmh, position)
-        case .footPath: return footPathPose(speedKmh, position, body)
-        case .curves, .flatCurves: return curvePose(speedKmh, position)
+        case .eased: return easedPose(speedKmh, position, footSlide)
+        case .keys: return keyPose(speedKmh, position, footSlide)
+        case .footPath: return footPathPose(speedKmh, position, body, footSlide)
+        case .curves, .flatCurves: return curvePose(speedKmh, position, footSlide)
         }
     }
 }

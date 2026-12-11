@@ -19,6 +19,7 @@ The stage on the left shows the figure at the chosen speed and stride position, 
   - **Bend** scales every joint.
   - **Forward lean** sets the torso's lean at a sprint.
   - **Fullest bend at** sets the pace that is drawn as a sprint.
+  - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
 
 The panels on the right:
 
@@ -51,6 +52,8 @@ The figure has two levels of parameters.
 | lift | the lowest foot's height above the ground, in standing heights (the flight of a running stride) |
 
 **Level 2, speed and stride position**: an algorithm turns a speed in km/h and a stride position from 0 to 1 into a pose. The far side does what the near side does half a stride later. The step rate rises with speed, from about 115 steps a minute in a 5 km/h walk to about 195 in a 24 km/h sprint. The figure walks below about 7.5 km/h and runs above it.
+
+The foot slide is applied inside the algorithm, since it changes the stride's shape. Gait curves (and so Curves, flat foot) and Key poses take the thigh further back, or less far, behind the body; Gait curves also keeps a running foot down for longer, or shorter. Foot path keeps its foot down for longer, or shorter, from the same landing, so the foot leaves the ground further back. It never leaves more than 0.8 of the leg's reach behind the hip (or its own distance, where that is further), since beyond that the hip would have to sink to reach it. Foot path's running strides already reach that far, so a slide above 100% lengthens only its walk.
 
 After the algorithm, the same steps apply to every pose: bend, forward lean, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
 
@@ -96,7 +99,7 @@ A saved SVG has its colours written in, so it needs no page CSS. The animated SV
 | `kotlin/` | the library in Kotlin for Android, package `fit.livepace.stickfigure`; `test.sh` compiles it and runs its case check with the Kotlin compiler alone |
 | `swift/` | the library in Swift for iOS, a Swift package with the library `StickFigure`; `test.sh` builds it and runs its case check with `swiftc` alone |
 | `python/` | the library in Python for drawing on a server, package `stickfigure`, with SVG output; `test_cases.py` is its case check |
-| `cases/` | `make-cases.js` writes `figure-cases.json` from the TypeScript library: bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups, three gradients, six speeds, four stride positions) and the drawings in each style |
+| `cases/` | `make-cases.js` writes `figure-cases.json` from the TypeScript library: bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups with foot slides of 70% to 135%, three gradients, six speeds, four stride positions) and the drawings in each style |
 
 ## The libraries
 
@@ -108,7 +111,7 @@ Each library has the same parts, named alike (Python in snake_case). Every part 
 | `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
 | `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
 | `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in TypeScript and Python) |
-| `Tuning` | `bend` (1), `fullestBendKmh` (24), and `maxLeanDeg` (none: the algorithm's own) |
+| `Tuning` | `bend` (1), `fullestBendKmh` (24), `maxLeanDeg` (none: the algorithm's own) and `footSlide` (1) |
 | `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
 | `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in TypeScript and Python) |
 | `StrideClock` | a stride position that `advance(seconds, speedKmh, rate)` moves on |
@@ -118,7 +121,7 @@ Each library has the same parts, named alike (Python in snake_case). Every part 
 | SVG (TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
 | APNG (TypeScript) | `assembleApng(pngs, delayMs)` |
 
-To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed and gradient, and caches it.
+To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed, gradient and foot slide, and caches it.
 
 On a server, Python's `FigureAnimation.loop_frames(24)` with `animated_figure_svg(frames, style, 1 / strides_per_second(speed), height_px)` gives an animated SVG of one stride. Its SVG is byte for byte the TypeScript library's.
 

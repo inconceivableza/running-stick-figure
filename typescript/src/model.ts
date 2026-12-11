@@ -15,9 +15,11 @@ export interface Tuning {
   fullestBendKmh: number;
   /** The trunk's forward lean at the fullest bend on level ground, in degrees; null keeps the algorithm's own. */
   maxLeanDeg: number | null;
+  /** How far a foot slides back on the ground before it lifts, as a share of the algorithm's own (1). */
+  footSlide: number;
 }
 
-export const DEFAULT_TUNING: Tuning = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null };
+export const DEFAULT_TUNING: Tuning = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1 };
 
 /** The gradient of the fullest uphill or downhill change of gait. */
 export const STEEPEST = 0.2;
@@ -52,7 +54,7 @@ export class FigureModel {
     const t = this.tuning;
     const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh);
     const position = wrap(stridePosition);
-    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body);
+    const pose = algorithmPose(this.algorithm, drawnKmh, position, this.body, t.footSlide);
     const g = t.bend;
     if (g !== 1) {
       pose.lean *= g;
@@ -62,11 +64,11 @@ export class FigureModel {
       }
     }
     if (t.maxLeanDeg !== null) {
-      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body).lean * g;
+      const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, t.footSlide).lean * g;
       changeLean(pose, (top > 0.01 ? pose.lean * t.maxLeanDeg / top : 0) - pose.lean);
     }
     onSlope(pose, gradient, drawnKmh);
-    if (this.algorithm === 'flatcurves') { holdFlat(pose, drawnKmh, position, gradient); }
+    if (this.algorithm === 'flatcurves') { holdFlat(pose, drawnKmh, position, gradient, t.footSlide); }
     return landingFlat(pose, this.body, gradient);
   }
 
@@ -115,14 +117,14 @@ function onSlope(pose: Pose, gradient: number, speedKmh: number): Pose {
 // Where in its stride the near foot of the Gait curves first touches the ground, found by stepping
 // through the stride (walking, the other foot is still on the ground just after the curves' landing).
 const touchdowns = new Map<string, number>();
-function curvesTouchdown(speedKmh: number, gradient: number): number {
-  const key = Math.round(speedKmh * 20) + ':' + Math.round(gradient * 1000);
+function curvesTouchdown(speedKmh: number, gradient: number, footSlide: number): number {
+  const key = Math.round(speedKmh * 20) + ':' + Math.round(gradient * 1000) + ':' + Math.round(footSlide * 100);
   const known = touchdowns.get(key);
   if (known !== undefined) { return known; }
   let found = 0;
   for (let k = 0; k < 90; k++) {
     const p = -0.15 + k * 0.005;
-    const pose = onSlope(curvePose(speedKmh, wrap(p)), gradient, speedKmh);
+    const pose = onSlope(curvePose(speedKmh, wrap(p), footSlide), gradient, speedKmh);
     const leg = skeleton(pose, DEFAULT_BODY, gradient).legs[0];
     if (Math.min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003) { found = p; break; }
   }
@@ -135,10 +137,10 @@ function curvesTouchdown(speedKmh: number, gradient: number): number {
  * lies flat: the ankle turns the foot flat to the slope as it comes down, then eases back into the curves'
  * roll onto the toes.
  */
-function holdFlat(pose: Pose, speedKmh: number, position: number, gradient: number): Pose {
+function holdFlat(pose: Pose, speedKmh: number, position: number, gradient: number, footSlide: number): Pose {
   const v = speedKmh / 3.6, move = movingShare(v);
   if (move <= 0) { return pose; }
-  const hold = 0.5 * footPathFlatShare(v), touch = curvesTouchdown(speedKmh, gradient);
+  const hold = 0.5 * footPathFlatShare(v, footSlide), touch = curvesTouchdown(speedKmh, gradient, footSlide);
   const slope = Math.atan(gradient) / DEG;
   for (let i = 0; i < 2; i++) {
     let p = wrap(position + 0.5 * i);
