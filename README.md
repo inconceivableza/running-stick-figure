@@ -26,7 +26,7 @@ The stage on the left shows the figure at the chosen speed and stride position, 
 The panels on the right:
 
 - **Speed to joints**: the algorithms that turn speed and stride position into joint bends (see "The algorithms"). Each card shows the same speed and position by its own rule.
-- **Figure style**: how the figure is drawn, in the text colour or in amber.
+- **Figure style**: how the figure is drawn, in the text colour, in amber, or in a custom colour from the colour picker. Beside it, **Page** sets the whole page light, dark or as the system is; the light page takes the colours of "On a light ground", the figure's text colour included.
 - **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
 - **Proportions**: preset sets of segment lengths, and sliders for each length (head, neck, upper arm, lower arm, torso, upper leg, lower leg, feet).
 - **Paces**: the chosen setup at twelve paces from standing to 2:30 /km, at the chosen stride position.
@@ -83,7 +83,7 @@ The Save button opens a menu:
 
 - **Static SVG** or **Static PNG**: the figure at the current stride position (or the pose set by hand).
 - **Animated SVG** or **Animated APNG**: one stride, looped, at the current speed and playback rate, in 24 frames that start at the current stride position.
-- **Background**: none (transparent), dark or light. On a light background the figure is drawn in the light swatch's dark colour.
+- **Background**: none (transparent), dark or light. On a light background the figure is drawn in the light swatch's colours, on a dark one in the dark swatch's, and with none in the page's as shown.
 - **Height**: 32 to 512 px. The width follows the figure's box.
 - **Ground line**: also draws the ground at the current gradient.
 

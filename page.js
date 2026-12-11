@@ -7,7 +7,8 @@
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
   var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
-    'footSlide'];
+    'footSlide', 'customColour', 'theme'];
+  var THEMES = ['light', 'dark', 'system'];
   var RATIOS = [
     { key: 'head', name: 'Head', min: 8, max: 36 },
     { key: 'neck', name: 'Neck', min: 0, max: 8 },
@@ -29,7 +30,7 @@
 
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
-    algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text',
+    algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text', customColour: '#4A9FE0', theme: 'dark',
     bend: 1.4, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
@@ -47,6 +48,9 @@
     if (state.proportions !== 'custom' && !presetOf(state.proportions)) { state.proportions = matchingPreset(state.ratios); }
     if (!F.ALGORITHMS.some(function (a) { return a.id === state.algorithm; })) { state.algorithm = DEFAULTS.algorithm; }
     if (!F.STYLES.some(function (st) { return st.id === state.style; })) { state.style = DEFAULTS.style; }
+    if (['text', 'amber', 'custom'].indexOf(state.colour) < 0) { state.colour = 'text'; }
+    if (!/^#[0-9a-fA-F]{6}$/.test(state.customColour)) { state.customColour = '#4A9FE0'; }
+    if (THEMES.indexOf(state.theme) < 0) { state.theme = 'dark'; }
     state.position = state.defaultPosition;
   } catch (e) { /* a browser that keeps nothing still shows the page */ }
 
@@ -354,6 +358,25 @@
   Array.prototype.forEach.call(document.querySelectorAll('input[name="colour"]'), function (r) {
     r.addEventListener('change', function () { state.colour = r.value; changed(); });
   });
+  $('customColour').addEventListener('input', function () {
+    state.customColour = $('customColour').value; state.colour = 'custom'; changed();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="theme"]'), function (r) {
+    r.addEventListener('change', function () { state.theme = r.value; changed(); });
+  });
+  var lightSystem = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  if (lightSystem && lightSystem.addEventListener) {
+    lightSystem.addEventListener('change', function () { if (state.theme === 'system') { changed(true); } });
+  }
+  // The page's theme as shown: the system's when the choice is system.
+  function shownTheme() {
+    if (state.theme !== 'system') { return state.theme; }
+    return lightSystem && lightSystem.matches ? 'light' : 'dark';
+  }
+  // The Save menu is brought into view when it opens, scrolling the left column if it must.
+  $('save').addEventListener('toggle', function () {
+    if ($('save').open) { $('save').querySelector('.save-panel').scrollIntoView({ block: 'nearest' }); }
+  });
   $('copy').addEventListener('click', function () {
     var box = $('setup');
     function done(ok) { $('copied').textContent = ok ? 'Copied.' : 'Select the text and copy it.'; }
@@ -389,11 +412,13 @@
     var r = document.querySelector('input[name="' + name + '"]:checked');
     return r ? r.value : '';
   }
-  // The figure's colours in a file: as on the page, or the light swatch's dark figure on a light background.
+  // The figure's colours in a file: the light swatch's on a light background, the dark swatch's on a dark
+  // one, and with no background those of the page as shown.
   function saveColours(background) {
-    var light = background === 'light';
+    var light = background ? background === 'light' : shownTheme() === 'light';
     var text = light ? '#2B2118' : '#E8DCC8', amber = '#DE9121';
-    var c = state.colour === 'amber' ? { main: amber, accent: text } : { main: text, accent: amber };
+    var c = state.colour === 'amber' ? { main: amber, accent: text }
+      : state.colour === 'custom' ? { main: state.customColour, accent: text } : { main: text, accent: amber };
     c.outline = '#000';
     c.background = background ? (light ? '#FAF8F4' : '#0A0A0A') : null;
     return c;
@@ -452,6 +477,7 @@
       algorithm: state.algorithm,
       style: state.style,
       colour: state.colour,
+      customColour: state.colour === 'custom' ? state.customColour : undefined,
       bend: Math.round(state.bend * 100) / 100,
       fullestBendAtKmh: state.topKmh,
       maxForwardLeanDeg: state.maxLean,
@@ -492,6 +518,12 @@
   // Shows a change of the setup or of a control, and keeps the choice unless told not to (a frame of the cycle).
   function changed(notKept) {
     document.body.setAttribute('data-colour', state.colour);
+    document.body.style.setProperty('--custom', state.customColour);
+    document.body.setAttribute('data-theme', shownTheme());
+    $('customColour').value = state.customColour;
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="theme"]'), function (r) {
+      r.checked = r.value === state.theme;
+    });
     cards.forEach(function (c) {
       var on = state[c.key] === c.id;
       c.input.checked = on;
@@ -524,7 +556,7 @@
       (state.gradient > 0 ? '+' : '\u2212') + Math.abs(state.gradient) + '% ' + (state.gradient > 0 ? 'uphill' : 'downhill');
     $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
     $('slide').value = state.footSlide;
-    $('slideOut').textContent = percent(state.footSlide) + ' of the stride\'s own';
+    $('slideOut').textContent = percent(state.footSlide);
     $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + ' km/h';
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });

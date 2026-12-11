@@ -6,7 +6,7 @@
 <title>Stick figure runner</title>
 <link rel="stylesheet" href="page.css">
 </head>
-<body data-colour="text">
+<body data-colour="text" data-theme="dark">
 
 <header class="top">
   <h1>Stick figure runner</h1>
@@ -120,11 +120,21 @@
     <section class="panel">
       <h2>Figure style</h2>
       <div class="cards" id="styles" role="radiogroup" aria-label="Figure style"></div>
-      <fieldset class="inline" id="colours">
-        <legend>Colour</legend>
-        <label><input type="radio" name="colour" value="text" checked> the text's colour</label>
-        <label><input type="radio" name="colour" value="amber"> amber</label>
-      </fieldset>
+      <div class="colour-row">
+        <fieldset class="inline" id="colours">
+          <legend>Colour</legend>
+          <label><input type="radio" name="colour" value="text" checked> the text's colour</label>
+          <label><input type="radio" name="colour" value="amber"> amber</label>
+          <label><input type="radio" name="colour" value="custom"> custom</label>
+          <input type="color" id="customColour" value="#4A9FE0" aria-label="Custom colour">
+        </fieldset>
+        <fieldset class="inline" id="themes">
+          <legend>Page</legend>
+          <label><input type="radio" name="theme" value="light"> light</label>
+          <label><input type="radio" name="theme" value="dark" checked> dark</label>
+          <label><input type="radio" name="theme" value="system"> system</label>
+        </fieldset>
+      </div>
     </section>
 
     <section class="panel">
