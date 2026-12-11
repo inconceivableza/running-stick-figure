@@ -20,7 +20,7 @@ export const ALGORITHMS: readonly AlgorithmInfo[] = [
     note: 'A walk, a jog, a run and a sprint, each set by hand as eight poses, blended by speed.' },
   { id: 'curves', name: 'Gait curves',
     note: 'Each joint follows a curve of its own shaped on measured strides. Walking and running are different strides, changing over near 7.5 km/h.' },
-  { id: 'flatcurves', name: 'Curves, flat foot',
+  { id: 'flatcurves', name: 'Curves, flatter',
     note: 'Gait curves, with each foot held flat on the ground after it lands for about half as long as Foot path holds it.' },
   { id: 'footpath', name: 'Foot path',
     note: 'The feet are placed first: still on the ground while down, lifted higher behind as the speed rises. Hips and knees follow.' }

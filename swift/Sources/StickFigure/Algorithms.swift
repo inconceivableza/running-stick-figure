@@ -15,7 +15,7 @@ public enum Algorithm: String, CaseIterable {
         case .eased: return "Eased bend"
         case .keys: return "Key poses"
         case .curves: return "Gait curves"
-        case .flatCurves: return "Curves, flat foot"
+        case .flatCurves: return "Curves, flatter"
         case .footPath: return "Foot path"
         }
     }

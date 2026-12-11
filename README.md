@@ -17,24 +17,25 @@ The stage on the left shows the figure at the chosen speed and stride position, 
 - **Cycle** runs the speed up through the twelve paces of the pace ladder, from standing to a sprint, and back down again. It moves from each pace to the next over four steps.
 - **Save** writes the figure to a file (see "Saving the figure").
 - **Gradient** (-20% to +20%) slopes the ground. The figure leans into a hill and drives its knees higher going up, and runs more upright with softer knees going down. Its feet land on the slope and lie flat on it.
-- **Tuning**:
+- **Tuning** (each label's "i" opens a note on it):
   - **Bend** scales every joint.
   - **Forward lean** sets the torso's lean at a sprint.
   - **Fullest bend at** sets the pace that is drawn as a sprint.
   - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
+  - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the near arm forward, the far arm back, both elbows bent. It fades out as the figure starts to move.
 
 The panels on the right:
 
 - **Speed to joints**: the algorithms that turn speed and stride position into joint bends (see "The algorithms"). Each card shows the same speed and position by its own rule.
-- **Figure style**: how the figure is drawn, in the text colour, in amber, or in a custom colour from the colour picker. Beside it, **Page** sets the whole page light, dark or as the system is; the light page takes the colours of "On a light ground", the figure's text colour included.
-- **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
+- **Figure style**: how the figure is drawn, in the text colour or in a custom colour from the colour picker (amber to begin with). The custom colour is also the second colour of Two colours when the figure is in the text colour; when the figure is in the custom colour, the second colour is the text's. Beside it, **Page** sets the whole page light, dark or as the system is; the light page takes the colours of "On a light ground", the figure's text colour included.
 - **Proportions**: preset sets of segment lengths, and sliders for each length (head, neck, upper arm, lower arm, torso, upper leg, lower leg, feet).
 - **Paces**: the chosen setup at twelve paces from standing to 2:30 /km, at the chosen stride position.
 - **One stride**: twelve positions through one stride at the chosen speed.
 - **Joints**: the bend of each joint in degrees, the figure's first-level parameters. Moving one sets the pose by hand until "Follow speed and stride again" is pressed.
+- **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
 - **Selected setup**: the choices as JSON, with a Copy button.
 
-The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flat foot; Fine line depth; Bend 140%; fullest bend at 12 km/h; forward lean 20.5 degrees; Human proportions.
+The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flatter; Fine line depth; Bend 140%; fullest bend at 12 km/h; forward lean 20.5 degrees; foot slide 100%; standing arm bend 10 degrees; Human proportions; the text colour, with amber as the custom colour.
 
 ## The model
 
@@ -55,16 +56,16 @@ The figure has two levels of parameters.
 
 **Level 2, speed and stride position**: an algorithm turns a speed in km/h and a stride position from 0 to 1 into a pose. The far side does what the near side does half a stride later. The step rate rises with speed, from about 115 steps a minute in a 5 km/h walk to about 195 in a 24 km/h sprint. The figure walks below about 7.5 km/h and runs above it.
 
-The foot slide is applied inside the algorithm, since it changes the stride's shape. Gait curves (and so Curves, flat foot) and Key poses take the thigh further back, or less far, behind the body; Gait curves also keeps a running foot down for longer, or shorter. Foot path keeps its foot down for longer, or shorter, from the same landing, so the foot leaves the ground further back. It never leaves more than 0.8 of the leg's reach behind the hip (or its own distance, where that is further), since beyond that the hip would have to sink to reach it. Foot path's running strides already reach that far, so a slide above 100% lengthens only its walk.
+The foot slide is applied inside the algorithm, since it changes the stride's shape. Gait curves (and so Curves, flatter) and Key poses take the thigh further back, or less far, behind the body; Gait curves also keeps a running foot down for longer, or shorter. Foot path keeps its foot down for longer, or shorter, from the same landing, so the foot leaves the ground further back. It never leaves more than 0.8 of the leg's reach behind the hip (or its own distance, where that is further), since beyond that the hip would have to sink to reach it. Foot path's running strides already reach that far, so a slide above 100% lengthens only its walk.
 
-After the algorithm, the same steps apply to every pose: bend, forward lean, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
+After the algorithm, the same steps apply to every pose: bend, forward lean, the standing arm bend, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
 
 ### The algorithms
 
 - **Eased bend**: one stride shape for every speed, with every joint's bend rising quickly at low speeds and levelling off towards a sprint.
 - **Key poses**: a walk, a jog, a run and a sprint, each set by hand as eight poses through the stride, blended by speed.
 - **Gait curves**: each joint follows a curve of its own through the stride, shaped on measured strides. Walking and running are different strides.
-- **Curves, flat foot**: Gait curves, with each foot held flat on the ground from its touchdown. It holds it for half as long as Foot path keeps its foot flat.
+- **Curves, flatter**: Gait curves, with each foot held flat on the ground from its touchdown. It holds it for half as long as Foot path keeps its foot flat.
 - **Foot path**: the feet are placed first. A foot stays still on the ground while it is down and is lifted higher behind as the speed rises. The hips and knees are solved to reach the feet, so a planted foot does not slide.
 
 ### Drawing
@@ -113,7 +114,7 @@ Each library has the same parts, named alike (Python in snake_case). Every part 
 | `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
 | `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
 | `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in TypeScript and Python) |
-| `Tuning` | `bend` (1), `fullestBendKmh` (24), `maxLeanDeg` (none: the algorithm's own) and `footSlide` (1) |
+| `Tuning` | `bend` (1), `fullestBendKmh` (24), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1) and `standingArmBendDeg` (0) |
 | `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
 | `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in TypeScript and Python) |
 | `StrideClock` | a stride position that `advance(seconds, speedKmh, rate)` moves on |
@@ -123,7 +124,7 @@ Each library has the same parts, named alike (Python in snake_case). Every part 
 | SVG (TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
 | APNG (TypeScript) | `assembleApng(pngs, delayMs)` |
 
-To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed, gradient and foot slide, and caches it.
+To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flatter: it finds each foot's touchdown once for each speed, gradient and foot slide, and caches it.
 
 On a server, Python's `FigureAnimation.loop_frames(24)` with `animated_figure_svg(frames, style, 1 / strides_per_second(speed), height_px)` gives an animated SVG of one stride. Its SVG is byte for byte the TypeScript library's.
 

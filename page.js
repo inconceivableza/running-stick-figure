@@ -7,7 +7,7 @@
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
   var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
-    'footSlide', 'customColour', 'theme'];
+    'footSlide', 'customColour', 'theme', 'standingArmBend'];
   var THEMES = ['light', 'dark', 'system'];
   var RATIOS = [
     { key: 'head', name: 'Head', min: 8, max: 36 },
@@ -30,7 +30,7 @@
 
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
-    algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text', customColour: '#4A9FE0', theme: 'dark',
+    algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text', customColour: '#DE9121', theme: 'dark', standingArmBend: 10,
     bend: 1.4, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
@@ -48,8 +48,9 @@
     if (state.proportions !== 'custom' && !presetOf(state.proportions)) { state.proportions = matchingPreset(state.ratios); }
     if (!F.ALGORITHMS.some(function (a) { return a.id === state.algorithm; })) { state.algorithm = DEFAULTS.algorithm; }
     if (!F.STYLES.some(function (st) { return st.id === state.style; })) { state.style = DEFAULTS.style; }
-    if (['text', 'amber', 'custom'].indexOf(state.colour) < 0) { state.colour = 'text'; }
-    if (!/^#[0-9a-fA-F]{6}$/.test(state.customColour)) { state.customColour = '#4A9FE0'; }
+    if (state.colour === 'amber') { state.colour = 'custom'; state.customColour = '#DE9121'; }
+    if (['text', 'custom'].indexOf(state.colour) < 0) { state.colour = 'text'; }
+    if (!/^#[0-9a-fA-F]{6}$/.test(state.customColour)) { state.customColour = '#DE9121'; }
     if (THEMES.indexOf(state.theme) < 0) { state.theme = 'dark'; }
     state.position = state.defaultPosition;
   } catch (e) { /* a browser that keeps nothing still shows the page */ }
@@ -120,7 +121,8 @@
     return new F.FigureModel({
       algorithm: view.algorithm || state.algorithm,
       proportions: preset ? preset.proportions : state.ratios,
-      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide }
+      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide,
+        standingArmBendDeg: state.standingArmBend }
     });
   }
   function poseOf(view, model) {
@@ -347,6 +349,7 @@
   bend.addEventListener('input', function () { state.bend = Number(bend.value); changed(); });
   top.addEventListener('input', function () { state.topKmh = Number(top.value); changed(); });
   $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
+  $('armBend').addEventListener('input', function () { state.standingArmBend = Number($('armBend').value); changed(); });
   $('slide').addEventListener('input', function () { state.footSlide = Number($('slide').value); changed(); });
   $('gradient').addEventListener('input', function () { state.gradient = Number($('gradient').value); changed(); });
   $('ground').addEventListener('change', function () { state.ground = $('ground').checked; changed(); });
@@ -359,7 +362,28 @@
     r.addEventListener('change', function () { state.colour = r.value; changed(); });
   });
   $('customColour').addEventListener('input', function () {
-    state.customColour = $('customColour').value; state.colour = 'custom'; changed();
+    state.customColour = $('customColour').value; changed();
+  });
+
+  // Each tuning label's note opens and closes on its icon; one is open at a time, and a tap elsewhere or
+  // Escape closes it.
+  var tipToggles = Array.prototype.slice.call(document.querySelectorAll('.tip-toggle'));
+  function showTip(toggle, show) {
+    toggle.setAttribute('aria-expanded', String(show));
+    $(toggle.getAttribute('aria-controls')).hidden = !show;
+  }
+  tipToggles.forEach(function (t) {
+    t.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var show = t.getAttribute('aria-expanded') !== 'true';
+      tipToggles.forEach(function (other) { showTip(other, other === t && show); });
+    });
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.tip')) { tipToggles.forEach(function (t) { showTip(t, false); }); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { tipToggles.forEach(function (t) { showTip(t, false); }); }
   });
   Array.prototype.forEach.call(document.querySelectorAll('input[name="theme"]'), function (r) {
     r.addEventListener('change', function () { state.theme = r.value; changed(); });
@@ -416,9 +440,8 @@
   // one, and with no background those of the page as shown.
   function saveColours(background) {
     var light = background ? background === 'light' : shownTheme() === 'light';
-    var text = light ? '#2B2118' : '#E8DCC8', amber = '#DE9121';
-    var c = state.colour === 'amber' ? { main: amber, accent: text }
-      : state.colour === 'custom' ? { main: state.customColour, accent: text } : { main: text, accent: amber };
+    var text = light ? '#2B2118' : '#E8DCC8';
+    var c = state.colour === 'custom' ? { main: state.customColour, accent: text } : { main: text, accent: state.customColour };
     c.outline = '#000';
     c.background = background ? (light ? '#FAF8F4' : '#0A0A0A') : null;
     return c;
@@ -477,11 +500,12 @@
       algorithm: state.algorithm,
       style: state.style,
       colour: state.colour,
-      customColour: state.colour === 'custom' ? state.customColour : undefined,
+      customColour: state.customColour,
       bend: Math.round(state.bend * 100) / 100,
       fullestBendAtKmh: state.topKmh,
       maxForwardLeanDeg: state.maxLean,
       footSlide: state.footSlide,
+      standingArmBendDeg: state.standingArmBend,
       gradientPercent: state.gradient,
       defaultStridePosition: Math.round(state.defaultPosition * 1000) / 1000,
       proportions: state.proportions,
@@ -555,6 +579,8 @@
     $('gradientOut').textContent = state.gradient === 0 ? 'Level' :
       (state.gradient > 0 ? '+' : '\u2212') + Math.abs(state.gradient) + '% ' + (state.gradient > 0 ? 'uphill' : 'downhill');
     $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
+    $('armBend').value = state.standingArmBend;
+    $('armBendOut').textContent = state.standingArmBend + '\u00B0';
     $('slide').value = state.footSlide;
     $('slideOut').textContent = percent(state.footSlide);
     $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + ' km/h';

@@ -5,18 +5,22 @@ public let steepest = 0.2
 
 /// bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
 /// forward lean at the fullest bend on level ground (nil: the algorithm's own). footSlide is how far a foot
-/// slides back on the ground before it lifts, as a share of the algorithm's own.
+/// slides back on the ground before it lifts, as a share of the algorithm's own. standingArmBendDeg is how far the
+/// arms are held away from the body when standing still (0: hanging straight).
 public struct Tuning: Equatable {
     public var bend: Double
     public var fullestBendKmh: Double
     public var maxLeanDeg: Double?
     public var footSlide: Double
+    public var standingArmBendDeg: Double
 
-    public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil, footSlide: Double = 1) {
+    public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil, footSlide: Double = 1,
+                standingArmBendDeg: Double = 0) {
         self.bend = bend
         self.fullestBendKmh = fullestBendKmh
         self.maxLeanDeg = maxLeanDeg
         self.footSlide = footSlide
+        self.standingArmBendDeg = standingArmBendDeg
     }
 }
 
@@ -57,6 +61,7 @@ public struct FigureModel {
             let top = Algorithms.pose(algorithm, topKmh, 0, body, t.footSlide).lean * g
             Self.changeLean(&pose, (top > 0.01 ? pose.lean * maxLean / top : 0) - pose.lean)
         }
+        Self.standingArms(&pose, drawnKmh, t.standingArmBendDeg)
         Self.onSlope(&pose, gradient, drawnKmh)
         if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient, t.footSlide) }
         Self.landingFlat(&pose, body, gradient)
@@ -70,6 +75,15 @@ public struct FigureModel {
 
     public func pointsAt(speedKmh: Double, stridePosition: Double, gradient: Double = 0) -> FigurePoints {
         points(pose(speedKmh: speedKmh, stridePosition: stridePosition, gradient: gradient), gradient: gradient)
+    }
+
+    /// The arms held a little away from the body when standing: the near arm a little forward, the far arm a
+    /// little back, both elbows bent. It fades out as the figure starts to move.
+    private static func standingArms(_ pose: inout Pose, _ speedKmh: Double, _ bendDeg: Double) {
+        let still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
+        if still == 0 { return }
+        pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still]
+        pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
     }
 
     /// Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before.

@@ -17,9 +17,11 @@ export interface Tuning {
   maxLeanDeg: number | null;
   /** How far a foot slides back on the ground before it lifts, as a share of the algorithm's own (1). */
   footSlide: number;
+  /** How far the arms are held away from the body when standing still, in degrees (0: hanging straight). */
+  standingArmBendDeg: number;
 }
 
-export const DEFAULT_TUNING: Tuning = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1 };
+export const DEFAULT_TUNING: Tuning = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 };
 
 /** The gradient of the fullest uphill or downhill change of gait. */
 export const STEEPEST = 0.2;
@@ -67,6 +69,7 @@ export class FigureModel {
       const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, t.footSlide).lean * g;
       changeLean(pose, (top > 0.01 ? pose.lean * t.maxLeanDeg / top : 0) - pose.lean);
     }
+    standingArms(pose, drawnKmh, t.standingArmBendDeg);
     onSlope(pose, gradient, drawnKmh);
     if (this.algorithm === 'flatcurves') { holdFlat(pose, drawnKmh, position, gradient, t.footSlide); }
     return landingFlat(pose, this.body, gradient);
@@ -80,6 +83,15 @@ export class FigureModel {
   pointsAt(speedKmh: number, stridePosition: number, gradient = 0): FigurePoints {
     return this.points(this.pose(speedKmh, stridePosition, gradient), gradient);
   }
+}
+
+/** The arms held a little away from the body when standing, so they are not drawn over it: the near arm a
+ * little forward, the far arm a little back, both elbows bent. It fades out as the figure starts to move. */
+function standingArms(pose: Pose, speedKmh: number, bendDeg: number): void {
+  const still = bendDeg * (1 - movingShare(speedKmh / 3.6));
+  if (still === 0) { return; }
+  pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still];
+  pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still];
 }
 
 /** Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before. */

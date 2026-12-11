@@ -19,11 +19,13 @@ STEEPEST = 0.2
 class Tuning:
     """bend scales every joint's angle. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
     trunk's lean at the fullest bend on level ground (None: the algorithm's own). foot_slide is how far a
-    foot slides back on the ground before it lifts, as a share of the algorithm's own."""
+    foot slides back on the ground before it lifts, as a share of the algorithm's own. standing_arm_bend_deg is
+    how far the arms are held away from the body when standing still (0: hanging straight)."""
     bend: float = 1.0
     fullest_bend_kmh: float = TOP_KMH
     max_lean_deg: Optional[float] = None
     foot_slide: float = 1.0
+    standing_arm_bend_deg: float = 0.0
 
 
 DEFAULT_TUNING = Tuning()
@@ -58,6 +60,7 @@ class FigureModel:
         if t.max_lean_deg is not None:
             top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body, t.foot_slide).lean * g
             _change_lean(pose, (pose.lean * t.max_lean_deg / top if top > 0.01 else 0) - pose.lean)
+        _standing_arms(pose, drawn_kmh, t.standing_arm_bend_deg)
         _on_slope(pose, gradient, drawn_kmh)
         if self.algorithm == 'flatcurves':
             _hold_flat(pose, drawn_kmh, position, gradient, t.foot_slide)
@@ -68,6 +71,16 @@ class FigureModel:
 
     def points_at(self, speed_kmh, stride_position, gradient=0.0):
         return self.points(self.pose(speed_kmh, stride_position, gradient), gradient)
+
+
+def _standing_arms(pose, speed_kmh, bend_deg):
+    """The arms held a little away from the body when standing: the near arm a little forward, the far arm a
+    little back, both elbows bent. It fades out as the figure starts to move."""
+    still = bend_deg * (1 - moving_share(speed_kmh / 3.6))
+    if still == 0:
+        return
+    pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still]
+    pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
 
 
 def _change_lean(pose, change):

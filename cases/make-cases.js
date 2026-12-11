@@ -10,10 +10,10 @@ const SPEEDS = [0, 3, 6.5, 9.5, 14, 24];
 const POSITIONS = [0, 0.13, 0.44, 0.71];
 const GRADIENTS = [-0.15, 0, 0.2];
 const SETUPS = [
-  { proportions: 'standard', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1 } },
-  { proportions: 'human', tuning: { bend: 1.4, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1 } },
-  { proportions: 'athletic', tuning: { bend: 0.8, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35 } },
-  { proportions: 'icon', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7 } }
+  { proportions: 'standard', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 } },
+  { proportions: 'human', tuning: { bend: 1.4, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10 } },
+  { proportions: 'athletic', tuning: { bend: 0.8, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35, standingArmBendDeg: 18 } },
+  { proportions: 'icon', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7, standingArmBendDeg: 6 } }
 ];
 
 function points(p) {

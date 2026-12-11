@@ -21,7 +21,7 @@ ALGORITHMS = (
     AlgorithmInfo('keys', 'Key poses', 'A walk, a jog, a run and a sprint, each set by hand as eight poses, blended by speed.'),
     AlgorithmInfo('curves', 'Gait curves',
                   'Each joint follows a curve of its own shaped on measured strides. Walking and running are different strides, changing over near 7.5 km/h.'),
-    AlgorithmInfo('flatcurves', 'Curves, flat foot',
+    AlgorithmInfo('flatcurves', 'Curves, flatter',
                   'Gait curves, with each foot held flat on the ground after it lands for about half as long as Foot path holds it.'),
     AlgorithmInfo('footpath', 'Foot path',
                   'The feet are placed first: still on the ground while down, lifted higher behind as the speed rises. Hips and knees follow.'),

@@ -17,7 +17,8 @@ func number(_ x: Any?) -> Double { (x as? NSNumber)?.doubleValue ?? .nan }
 
 func tuningOf(_ t: [String: Any]) -> Tuning {
     Tuning(bend: number(t["bend"]), fullestBendKmh: number(t["fullestBendKmh"]),
-           maxLeanDeg: t["maxLeanDeg"] is NSNull ? nil : number(t["maxLeanDeg"]), footSlide: number(t["footSlide"]))
+           maxLeanDeg: t["maxLeanDeg"] is NSNull ? nil : number(t["maxLeanDeg"]), footSlide: number(t["footSlide"]),
+           standingArmBendDeg: number(t["standingArmBendDeg"]))
 }
 
 func modelOf(_ c: [String: Any]) -> FigureModel {

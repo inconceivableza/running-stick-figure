@@ -12,13 +12,15 @@ const val STEEPEST = 0.2
 /**
  * bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
  * forward lean at the fullest bend on level ground (null: the algorithm's own). footSlide is how far a foot
- * slides back on the ground before it lifts, as a share of the algorithm's own.
+ * slides back on the ground before it lifts, as a share of the algorithm's own. standingArmBendDeg is how far the
+ * arms are held away from the body when standing still (0: hanging straight).
  */
 data class Tuning(
     val bend: Double = 1.0,
     val fullestBendKmh: Double = TOP_KMH,
     val maxLeanDeg: Double? = null,
     val footSlide: Double = 1.0,
+    val standingArmBendDeg: Double = 0.0,
 )
 
 /**
@@ -54,6 +56,7 @@ class FigureModel(
             val top = Algorithms.pose(algorithm, TOP_KMH, 0.0, body, t.footSlide).lean * g
             changeLean(pose, (if (top > 0.01) pose.lean * maxLean / top else 0.0) - pose.lean)
         }
+        standingArms(pose, drawnKmh, t.standingArmBendDeg)
         onSlope(pose, gradient, drawnKmh)
         if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient, t.footSlide)
         return landingFlat(pose, body, gradient)
@@ -66,6 +69,17 @@ class FigureModel(
         points(pose(speedKmh, stridePosition, gradient), gradient)
 
     private companion object {
+        /** The arms held a little away from the body when standing: the near arm a little forward, the far arm
+         * a little back, both elbows bent. It fades out as the figure starts to move. */
+        fun standingArms(pose: Pose, speedKmh: Double, bendDeg: Double) {
+            val still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
+            if (still == 0.0) return
+            pose.shoulder[0] += still
+            pose.shoulder[1] -= 0.5 * still
+            pose.elbow[0] += still
+            pose.elbow[1] += still
+        }
+
         /** Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before. */
         fun changeLean(pose: Pose, change: Double) {
             pose.lean += change

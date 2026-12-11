@@ -82,9 +82,8 @@ main {
 .hint { margin: 0 0 10px; color: var(--dim); font-size: 13px; max-width: 75ch; }
 
 /* The figure takes its colour from its container. */
-body[data-colour="text"] .fig { color: var(--text); --fig-accent: var(--amber); }
-body[data-colour="amber"] .fig { color: var(--amber); --fig-accent: var(--text); }
-body[data-colour="custom"] .fig { color: var(--custom, #4A9FE0); --fig-accent: var(--text); }
+body[data-colour="text"] .fig { color: var(--text); --fig-accent: var(--custom, #DE9121); }
+body[data-colour="custom"] .fig { color: var(--custom, #DE9121); --fig-accent: var(--text); }
 .fig { --fig-bg: var(--ground); }
 .fig svg { display: block; overflow: visible; }
 
@@ -134,12 +133,40 @@ input[type="range"], input[type="radio"], input[type="checkbox"] { accent-color:
 
 .slider {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr) 132px;
+  grid-template-columns: 136px minmax(0, 1fr) 124px;
   gap: 10px;
   align-items: center;
   margin: 6px 0;
 }
 .slider label { color: var(--dim); font-size: 13px; }
+
+/* A label's note, opened by the icon beside it, shown above the label. */
+.label-tip { position: relative; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.tip-toggle {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  font: italic 600 11px/1 Georgia, "Times New Roman", serif;
+  color: var(--dim);
+}
+.tip-toggle[aria-expanded="true"] { color: var(--amber-text); border-color: var(--amber); }
+.tip {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 250px;
+  padding: 8px 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px var(--shadow);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .slider input { width: 100%; margin: 0; }
 .slider output { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; white-space: nowrap; }
 

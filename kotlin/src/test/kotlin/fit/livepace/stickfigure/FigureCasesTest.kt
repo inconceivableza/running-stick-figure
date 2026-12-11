@@ -29,6 +29,7 @@ private fun JsonElement.d() = jsonPrimitive.double
 private fun tuningOf(t: JsonObject) = Tuning(
     bend = t["bend"]!!.d(), fullestBendKmh = t["fullestBendKmh"]!!.d(),
     maxLeanDeg = (t["maxLeanDeg"] as? JsonPrimitive)?.doubleOrNull, footSlide = t["footSlide"]!!.d(),
+    standingArmBendDeg = t["standingArmBendDeg"]!!.d(),
 )
 
 private fun modelOf(c: JsonObject) = FigureModel(

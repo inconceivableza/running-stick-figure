@@ -18,7 +18,7 @@ var StickFigure = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // plans/stick-figure/typescript/src/index.ts
+  // src/index.ts
   var src_exports = {};
   __export(src_exports, {
     ALGORITHMS: () => ALGORITHMS,
@@ -65,7 +65,7 @@ var StickFigure = (() => {
     viewBoxAttribute: () => viewBoxAttribute
   });
 
-  // plans/stick-figure/typescript/src/pose.ts
+  // src/pose.ts
   var NEAR = 0;
   var FAR = 1;
   function standingPose() {
@@ -94,7 +94,7 @@ var StickFigure = (() => {
     { key: "lift", name: "Lift", sided: false, min: 0, max: 0.15, unit: "heights" }
   ];
 
-  // plans/stick-figure/typescript/src/proportions.ts
+  // src/proportions.ts
   var PROPORTION_KEYS = ["head", "neck", "upperArm", "forearm", "trunk", "thigh", "shank", "foot"];
   var PROPORTION_PRESETS = [
     {
@@ -148,7 +148,7 @@ var StickFigure = (() => {
   var STANDARD_PROPORTIONS = PROPORTION_PRESETS[0].proportions;
   var DEFAULT_BODY = bodyFromProportions(STANDARD_PROPORTIONS);
 
-  // plans/stick-figure/typescript/src/math.ts
+  // src/math.ts
   var DEG = Math.PI / 180;
   function clamp(x, low, high) {
     return x < low ? low : x > high ? high : x;
@@ -194,7 +194,7 @@ var StickFigure = (() => {
     return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
   }
 
-  // plans/stick-figure/typescript/src/stride.ts
+  // src/stride.ts
   var HEIGHT_M = 1.75;
   var TOP_KMH = 24;
   var CHANGE_KMH = 7.5;
@@ -263,7 +263,7 @@ var StickFigure = (() => {
     }
   };
 
-  // plans/stick-figure/typescript/src/algorithms.ts
+  // src/algorithms.ts
   var ALGORITHMS = [
     {
       id: "eased",
@@ -282,7 +282,7 @@ var StickFigure = (() => {
     },
     {
       id: "flatcurves",
-      name: "Curves, flat foot",
+      name: "Curves, flatter",
       note: "Gait curves, with each foot held flat on the ground after it lands for about half as long as Foot path holds it."
     },
     {
@@ -542,7 +542,7 @@ var StickFigure = (() => {
     }
   }
 
-  // plans/stick-figure/typescript/src/skeleton.ts
+  // src/skeleton.ts
   function down(angle) {
     return { x: Math.sin(angle * DEG), y: -Math.cos(angle * DEG) };
   }
@@ -585,8 +585,8 @@ var StickFigure = (() => {
     };
   }
 
-  // plans/stick-figure/typescript/src/model.ts
-  var DEFAULT_TUNING = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1 };
+  // src/model.ts
+  var DEFAULT_TUNING = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 };
   var STEEPEST = 0.2;
   var FigureModel = class {
     constructor(setup = {}) {
@@ -615,6 +615,7 @@ var StickFigure = (() => {
         const top = algorithmPose(this.algorithm, TOP_KMH, 0, this.body, t.footSlide).lean * g;
         changeLean(pose, (top > 0.01 ? pose.lean * t.maxLeanDeg / top : 0) - pose.lean);
       }
+      standingArms(pose, drawnKmh, t.standingArmBendDeg);
       onSlope(pose, gradient, drawnKmh);
       if (this.algorithm === "flatcurves") {
         holdFlat(pose, drawnKmh, position, gradient, t.footSlide);
@@ -629,6 +630,14 @@ var StickFigure = (() => {
       return this.points(this.pose(speedKmh, stridePosition, gradient), gradient);
     }
   };
+  function standingArms(pose, speedKmh, bendDeg) {
+    const still = bendDeg * (1 - movingShare(speedKmh / 3.6));
+    if (still === 0) {
+      return;
+    }
+    pose.shoulder = [pose.shoulder[0] + still, pose.shoulder[1] - 0.5 * still];
+    pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still];
+  }
   function changeLean(pose, change) {
     pose.lean += change;
     pose.neck -= 0.5 * change;
@@ -708,7 +717,7 @@ var StickFigure = (() => {
     return pose;
   }
 
-  // plans/stick-figure/typescript/src/animation.ts
+  // src/animation.ts
   var FigureAnimation = class {
     constructor(model, speedKmh, gradient = 0, restingPosition = 0) {
       /** 1 = real time, 0.5 = half speed. */
@@ -759,7 +768,7 @@ var StickFigure = (() => {
     }
   };
 
-  // plans/stick-figure/typescript/src/drawing.ts
+  // src/drawing.ts
   var STYLES = [
     {
       id: "line",
@@ -860,7 +869,7 @@ var StickFigure = (() => {
     return { viewBox: VIEW_BOX, farOpacity: style.farOpacity, items };
   }
 
-  // plans/stick-figure/typescript/src/svg.ts
+  // src/svg.ts
   var PAGE_COLOURS = {
     main: "currentColor",
     accent: "var(--fig-accent, currentColor)",
@@ -930,7 +939,7 @@ var StickFigure = (() => {
     return svgFile(options, inner);
   }
 
-  // plans/stick-figure/typescript/src/apng.ts
+  // src/apng.ts
   var CRC_TABLE = (() => {
     const t = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {

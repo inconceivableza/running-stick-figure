@@ -86,26 +86,50 @@
 
       <h3>Tuning</h3>
       <div class="slider">
-        <label for="bend">Bend</label>
+        <span class="label-tip">
+          <label for="bend">Bend</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="bendTip" aria-label="About Bend">i</button>
+          <span class="tip" id="bendTip" role="tooltip" hidden>Scales every joint's bend; 100% is the algorithm's own.</span>
+        </span>
         <input type="range" id="bend" min="0.6" max="1.4" step="0.02">
         <output id="bendOut" for="bend"></output>
       </div>
       <div class="slider">
-        <label for="top">Fullest bend at</label>
+        <span class="label-tip">
+          <label for="top">Fullest bend at</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="topTip" aria-label="About Fullest bend at">i</button>
+          <span class="tip" id="topTip" role="tooltip" hidden>The pace drawn as a sprint: running speeds are stretched so that this one gets the fullest bend.</span>
+        </span>
         <input type="range" id="top" min="12" max="24" step="0.5">
         <output id="topOut" for="top"></output>
       </div>
       <div class="slider">
-        <label for="lean">Forward lean</label>
+        <span class="label-tip">
+          <label for="lean">Forward lean</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="leanTip" aria-label="About Forward lean">i</button>
+          <span class="tip" id="leanTip" role="tooltip" hidden>The torso's forward lean at a sprint on level ground; slower paces keep their share of it.</span>
+        </span>
         <input type="range" id="lean" min="0" max="30" step="0.5">
         <output id="leanOut" for="lean"></output>
       </div>
       <div class="slider">
-        <label for="slide">Foot slide</label>
+        <span class="label-tip">
+          <label for="slide">Foot slide</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="slideTip" aria-label="About Foot slide">i</button>
+          <span class="tip" id="slideTip" role="tooltip" hidden>How far back a foot goes on the ground before it lifts, as a share of the algorithm's own.</span>
+        </span>
         <input type="range" id="slide" min="0.5" max="1.5" step="0.05">
         <output id="slideOut" for="slide"></output>
       </div>
-      <p class="hint">Bend scales all the joints, Forward lean sets the torso's lean at a sprint, Fullest bend at sets the pace that is drawn as a sprint, and Foot slide sets how far back a foot goes on the ground before it lifts.</p>
+      <div class="slider">
+        <span class="label-tip">
+          <label for="armBend">Standing arm bend</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="armBendTip" aria-label="About Standing arm bend">i</button>
+          <span class="tip" id="armBendTip" role="tooltip" hidden>How far the arms are held away from the body when standing still, so they show; it fades out as the figure starts to move.</span>
+        </span>
+        <input type="range" id="armBend" min="0" max="30" step="1">
+        <output id="armBendOut" for="armBend"></output>
+      </div>
       <label class="check"><input type="checkbox" id="ground" checked> Ground marks move with the stride</label>
     </section>
   </div>
@@ -124,9 +148,8 @@
         <fieldset class="inline" id="colours">
           <legend>Colour</legend>
           <label><input type="radio" name="colour" value="text" checked> the text's colour</label>
-          <label><input type="radio" name="colour" value="amber"> amber</label>
           <label><input type="radio" name="colour" value="custom"> custom</label>
-          <input type="color" id="customColour" value="#4A9FE0" aria-label="Custom colour">
+          <input type="color" id="customColour" value="#DE9121" aria-label="Custom colour">
         </fieldset>
         <fieldset class="inline" id="themes">
           <legend>Page</legend>
@@ -135,12 +158,6 @@
           <label><input type="radio" name="theme" value="system"> system</label>
         </fieldset>
       </div>
-    </section>
-
-    <section class="panel">
-      <h2>At text size, and larger</h2>
-      <p class="hint">The figure beside text of 14 to 28 px (the app's medium text is 18), then 32, 48, 72 and 120 px tall.</p>
-      <div class="swatches" id="swatches"></div>
     </section>
 
     <section class="panel">
@@ -173,6 +190,12 @@
         <button type="button" id="follow">Follow speed and stride again</button>
       </p>
       <div class="joints" id="joints"></div>
+    </section>
+
+    <section class="panel">
+      <h2>At text size, and larger</h2>
+      <p class="hint">The figure beside text of 14 to 28 px (the app's medium text is 18), then 32, 48, 72 and 120 px tall.</p>
+      <div class="swatches" id="swatches"></div>
     </section>
 
     <section class="panel">
