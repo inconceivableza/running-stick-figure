@@ -103,9 +103,10 @@ body[data-colour="custom"] .fig { color: var(--custom, #DE9121); --fig-accent: v
   font-size: 17px;
 }
 .readout-info, .readout-drawn { color: var(--dim); font-size: 13px; margin-left: 8px; }
-.readout-drawn { display: inline-flex; vertical-align: middle; margin-left: 4px; white-space: nowrap; }
-.readout-drawn[hidden] { display: none; }
-.readout-drawn .tip { left: auto; right: 0; white-space: normal; }
+/* The drawn speed stays in the readout's line, after its text, and moves to the next line only as a whole. */
+.readout .readout-drawn { display: inline-flex; vertical-align: middle; margin-left: 4px; white-space: nowrap; }
+.readout .readout-drawn[hidden] { display: none; }
+.readout .readout-drawn .tip { left: auto; right: 0; white-space: normal; }
 
 .transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 

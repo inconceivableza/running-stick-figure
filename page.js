@@ -571,7 +571,7 @@
     $('readoutPace').textContent = pace(state.kmh);
     $('readoutInfo').textContent = state.kmh < 0.5 ? '' :
       F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + ' km/h · ' +
-      Math.round(F.stepsPerMinute(state.kmh)) + ' steps a minute' + (stretched ? ' ·' : '');
+      Math.round(F.stepsPerMinute(state.kmh)) + ' steps/min' + (stretched ? ' ·' : '');
     $('drawn').hidden = !stretched;
     $('drawnOut').textContent = 'As ' + drawn.toFixed(1) + ' km/h';
     if (!stretched) { showTip($('drawn').querySelector('.tip-toggle'), false); }
