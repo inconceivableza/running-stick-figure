@@ -22,6 +22,7 @@ body {
 .top { padding: 20px 24px 4px; max-width: 1500px; margin: 0 auto; }
 .top h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
 .top p { margin: 0; color: var(--dim); max-width: 70ch; }
+.top a { color: var(--amber); }
 
 main {
   display: grid;

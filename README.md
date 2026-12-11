@@ -2,6 +2,8 @@
 
 A side-on stick figure for LivePace that shows a pace. It is drawn from the bend of its joints, and it can be animated through a stride so that it is seen to run. This folder is a working mockup: a web page to choose how the figure moves and how it is drawn, at the size of the app's text and larger, and to save the figure as an image.
 
+The demo page is at https://inconceivableza.github.io/running-stick-figure/ (this repository's `index.html`, published by GitHub Pages).
+
 Open `index.html` in a browser straight from this folder. It needs no server and nothing from the network. The page draws with the TypeScript library's built bundle, `typescript/dist/stickfigure.js`; after a change to the library, `typescript/build.sh` builds it again.
 
 The figure itself is a library in four languages, TypeScript, Kotlin, Swift and Python, with the same parts under the same names, all held to one shared case file (see "The libraries").
