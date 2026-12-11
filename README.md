@@ -17,6 +17,7 @@ The stage on the left shows the figure at the chosen speed and stride position, 
 - **Cycle** runs the speed up through the twelve paces of the pace ladder, from standing to a sprint, and back down again. It moves from each pace to the next over four steps.
 - **Save** writes the figure to a file (see "Saving the figure").
 - **Gradient** (-20% to +20%) slopes the ground. The figure leans into a hill and drives its knees higher going up, and runs more upright with softer knees going down. Its feet land on the slope and lie flat on it.
+  - **Undulating** lets the gradient wander on its own while the figure moves: a random walk drawn back towards level, whose gradients fall in a bell curve cut off at the slider's ends, so that the gradient is at its steepest up or down about a tenth of the time. It changes by at most 1% a second (slower in slow motion) and holds still while the figure is paused.
 - **Tuning** (each label's "i" opens a note on it):
   - **Bend** scales every joint.
   - **Forward lean** sets the torso's lean at a sprint.

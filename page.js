@@ -7,7 +7,7 @@
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
   var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
-    'footSlide', 'customColour', 'theme', 'standingArmBend'];
+    'footSlide', 'customColour', 'theme', 'standingArmBend', 'undulating'];
   var THEMES = ['light', 'dark', 'system'];
   var RATIOS = [
     { key: 'head', name: 'Head', min: 8, max: 36 },
@@ -35,6 +35,7 @@
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
     proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).proportions), maxLean: 20.5, gradient: 0,
+    undulating: false,      // the gradient wanders on its own while the figure moves
     manual: null            // a pose set by hand on the joint sliders, or null
   };
 
@@ -108,7 +109,7 @@
   function pace(kmh) {
     if (kmh < 0.5) { return 'Standing'; }
     var s = Math.round(3600 / kmh);
-    return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60) + ' /km';
+    return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60) + '/km';
   }
   function percent(x) { return Math.round(x * 100) + '%'; }
 
@@ -265,7 +266,7 @@
     pair.appendChild(big); pair.appendChild(small);
     cell.appendChild(pair);
     cell.appendChild(el('span', 'label', pace(kmh)));
-    cell.appendChild(el('span', 'sub', kmh < 0.5 ? '0 km/h' : kmh + ' km/h'));
+    cell.appendChild(el('span', 'sub', kmh < 0.5 ? '0km/h' : kmh + 'km/h'));
     cell.addEventListener('click', function () { state.kmh = kmh; state.cycling = false; state.manual = null; changed(); });
     $('ladder').appendChild(cell);
     addView(big, 56, { kmh: kmh });
@@ -351,7 +352,36 @@
   $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
   $('armBend').addEventListener('input', function () { state.standingArmBend = Number($('armBend').value); changed(); });
   $('slide').addEventListener('input', function () { state.footSlide = Number($('slide').value); changed(); });
-  $('gradient').addEventListener('input', function () { state.gradient = Number($('gradient').value); changed(); });
+  $('gradient').addEventListener('input', function () {
+    state.gradient = Number($('gradient').value);
+    hill.toward = state.gradient;
+    changed();
+  });
+  $('undulating').addEventListener('change', function () {
+    state.undulating = $('undulating').checked;
+    hill.toward = state.gradient;
+    if (!state.undulating) { state.gradient = Math.round(state.gradient); }
+    changed();
+  });
+
+  // The undulating ground: a random walk drawn back towards level (an Ornstein-Uhlenbeck process) that the
+  // gradient follows at no more than HILL_RATE percent a second, held within the slider's range. Its spread is
+  // set so that, after that limit, the gradient is at the steepest up or down about a tenth of the time.
+  var HILL_RATE = 1;          // percent of gradient a second
+  var HILL_TIME = 30;         // seconds for the walk to lose most of where it was
+  var HILL_SPREAD = 1.32;     // the walk's standard deviation, in steepest gradients over 1.645
+  var hill = { toward: state.gradient };
+  function gaussian() {
+    var u = 1 - Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random());
+  }
+  function undulate(dt) {
+    var low = Number($('gradient').min), high = Number($('gradient').max);
+    var sd = HILL_SPREAD * Math.max(-low, high) / 1.645, keep = Math.exp(-dt / HILL_TIME);
+    hill.toward = hill.toward * keep + sd * Math.sqrt(1 - keep * keep) * gaussian();
+    var target = Math.min(high, Math.max(low, hill.toward));
+    state.gradient += Math.max(-HILL_RATE * dt, Math.min(HILL_RATE * dt, target - state.gradient));
+  }
   $('ground').addEventListener('change', function () { state.ground = $('ground').checked; changed(); });
   $('setDefault').addEventListener('click', function () { state.defaultPosition = state.position; changed(); });
   $('follow').addEventListener('click', function () { state.manual = null; changed(); });
@@ -506,7 +536,8 @@
       maxForwardLeanDeg: state.maxLean,
       footSlide: state.footSlide,
       standingArmBendDeg: state.standingArmBend,
-      gradientPercent: state.gradient,
+      gradientPercent: Math.round(state.gradient * 10) / 10,
+      undulating: state.undulating,
       defaultStridePosition: Math.round(state.defaultPosition * 1000) / 1000,
       proportions: state.proportions,
       segmentLengths: copyRatios(state.ratios)
@@ -566,26 +597,28 @@
     bend.value = state.bend;
     top.value = state.topKmh;
     var drawn = F.effectiveSpeed(state.kmh, state.topKmh);
-    $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + ' km/h';
+    $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + 'km/h';
     var stretched = state.kmh >= 0.5 && drawn - state.kmh > 0.05;
     $('readoutPace').textContent = pace(state.kmh);
     $('readoutInfo').textContent = state.kmh < 0.5 ? '' :
-      F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + ' km/h · ' +
+      F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + 'km/h · ' +
       Math.round(F.stepsPerMinute(state.kmh)) + ' steps/min' + (stretched ? ' ·' : '');
     $('drawn').hidden = !stretched;
-    $('drawnOut').textContent = 'As ' + drawn.toFixed(1) + ' km/h';
+    $('drawnOut').textContent = 'As ' + drawn.toFixed(1) + 'km/h';
     if (!stretched) { showTip($('drawn').querySelector('.tip-toggle'), false); }
     $('bendOut').textContent = percent(state.bend);
     $('lean').value = state.maxLean;
     $('gradient').value = state.gradient;
-    $('gradientOut').textContent = state.gradient === 0 ? 'Level' :
-      (state.gradient > 0 ? '+' : '\u2212') + Math.abs(state.gradient) + '% ' + (state.gradient > 0 ? 'uphill' : 'downhill');
+    $('undulating').checked = state.undulating;
+    var shownGradient = Math.round(state.gradient);
+    $('gradientOut').textContent = shownGradient === 0 ? 'Level' :
+      (shownGradient > 0 ? '+' : '\u2212') + Math.abs(shownGradient) + '% ' + (shownGradient > 0 ? 'uphill' : 'downhill');
     $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
     $('armBend').value = state.standingArmBend;
     $('armBendOut').textContent = state.standingArmBend + '\u00B0';
     $('slide').value = state.footSlide;
     $('slideOut').textContent = percent(state.footSlide);
-    $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + ' km/h';
+    $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + 'km/h';
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });
 
@@ -622,9 +655,12 @@
     if (state.playing && last != null) {
       var dt = Math.min(0.1, (now - last) / 1000);
       state.position = wrap(state.position + dt * F.stridesPerSecond(state.kmh) * state.rate);
+      if (state.undulating) { undulate(dt * state.rate); }
       if (state.cycling) {
         state.cycleSteps += dt * F.stepsPerMinute(state.kmh) / 60 * state.rate;
         state.kmh = Math.round(cycleSpeed(state.cycleSteps) * 100) / 100;
+        changed(true);
+      } else if (state.undulating) {
         changed(true);
       } else {
         drawMoving();
