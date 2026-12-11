@@ -951,7 +951,7 @@
       if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
         keepFeetDown(pose, this.tunedPose(drawnKmh, position, 1), this.body);
       }
-      standingArms(pose, drawnKmh, t.standingArmBendDeg);
+      standingArms(pose, drawnKmh, t.standingArmBendDeg, this.body);
       onSlope(pose, gradient, drawnKmh);
       if (this.algorithm === 'flatcurves') {
         holdFlat(pose, drawnKmh, position, gradient, t.footSlide);
@@ -1052,20 +1052,27 @@
   }
 
   /**
-   * The arms held a little away from the body when standing, so they are not drawn over it: the upper arms
-   * turned a quarter of the bend forward and back, both elbows bent by the bend. It fades out as the figure
-   * starts to move.
+   * The arms held a little away from the body when standing, so they show: the front upper arm turned a quarter
+   * of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its elbow is
+   * as far behind the body as the front hand is in front of it, with the back hand in front of that elbow, half
+   * as far behind the body. It fades out as the figure starts to move.
    * @param {Pose} pose
    * @param {number} speedKmh
    * @param {number} bendDeg
+   * @param {Body} body
    */
-  function standingArms(pose, speedKmh, bendDeg) {
-    const still = bendDeg * (1 - movingShare(speedKmh / 3.6));
+  function standingArms(pose, speedKmh, bendDeg, body) {
+    const share = 1 - movingShare(speedKmh / 3.6);
+    const still = bendDeg * share;
     if (still === 0) {
       return;
     }
-    pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still];
-    pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still];
+    const front = pose.shoulder[0] + 0.25 * still, frontElbow = pose.elbow[0] + still;
+    const ahead = body.upperArm * Math.sin(front * DEG) + body.forearm * Math.sin((front + frontElbow) * DEG);
+    const back = -Math.asin(clamp(ahead / body.upperArm, -1, 1)) / DEG;
+    const backForearm = Math.asin(clamp(ahead / 2 / body.forearm, -1, 1)) / DEG;
+    pose.shoulder = [front, lerp(pose.shoulder[1], back, share)];
+    pose.elbow = [frontElbow, lerp(pose.elbow[1], backForearm - back, share)];
   }
 
   /**

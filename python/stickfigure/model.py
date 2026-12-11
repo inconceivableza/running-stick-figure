@@ -52,7 +52,7 @@ class FigureModel:
         pose = self._tuned_pose(drawn_kmh, position, t.foot_slide)
         if t.foot_slide != 1 and self.algorithm != 'footpath':
             _keep_feet_down(pose, self._tuned_pose(drawn_kmh, position, 1), self.body)
-        _standing_arms(pose, drawn_kmh, t.standing_arm_bend_deg)
+        _standing_arms(pose, drawn_kmh, t.standing_arm_bend_deg, self.body)
         _on_slope(pose, gradient, drawn_kmh)
         if self.algorithm == 'flatcurves':
             _hold_flat(pose, drawn_kmh, position, gradient, t.foot_slide)
@@ -118,14 +118,21 @@ def _keep_feet_down(pose, unslid, body):
         pose.ankle[i] = lerp(pose.ankle[i], foot_angle - 90 - shank, hold)
 
 
-def _standing_arms(pose, speed_kmh, bend_deg):
-    """The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
-    forward and back, both elbows bent by the bend. It fades out as the figure starts to move."""
-    still = bend_deg * (1 - moving_share(speed_kmh / 3.6))
+def _standing_arms(pose, speed_kmh, bend_deg, body):
+    """The arms held a little away from the body when standing, so they show: the front upper arm turned a
+    quarter of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its
+    elbow is as far behind the body as the front hand is in front of it, with the back hand in front of that
+    elbow, half as far behind the body. It fades out as the figure starts to move."""
+    share = 1 - moving_share(speed_kmh / 3.6)
+    still = bend_deg * share
     if still == 0:
         return
-    pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still]
-    pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
+    front, front_elbow = pose.shoulder[0] + 0.25 * still, pose.elbow[0] + still
+    ahead = body.upper_arm * math.sin(front * DEG) + body.forearm * math.sin((front + front_elbow) * DEG)
+    back = -math.asin(clamp(ahead / body.upper_arm, -1, 1)) / DEG
+    back_forearm = math.asin(clamp(ahead / 2 / body.forearm, -1, 1)) / DEG
+    pose.shoulder = [front, lerp(pose.shoulder[1], back, share)]
+    pose.elbow = [front_elbow, lerp(pose.elbow[1], back_forearm - back, share)]
 
 
 def _change_lean(pose, change):

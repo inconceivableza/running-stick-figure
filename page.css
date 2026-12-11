@@ -102,7 +102,10 @@ body[data-colour="custom"] .fig { color: var(--custom, #DE9121); --fig-accent: v
   font-variant-numeric: tabular-nums;
   font-size: 17px;
 }
-.readout span { color: var(--dim); font-size: 13px; margin-left: 8px; }
+.readout-info, .readout-drawn { color: var(--dim); font-size: 13px; margin-left: 8px; }
+.readout-drawn { display: inline-flex; vertical-align: middle; margin-left: 4px; white-space: nowrap; }
+.readout-drawn[hidden] { display: none; }
+.readout-drawn .tip { left: auto; right: 0; white-space: normal; }
 
 .transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 

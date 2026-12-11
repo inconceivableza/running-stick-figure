@@ -50,7 +50,7 @@ public struct FigureModel {
         if t.footSlide != 1 && algorithm != .footPath {
             Self.keepFeetDown(&pose, tunedPose(drawnKmh, position, 1), body)
         }
-        Self.standingArms(&pose, drawnKmh, t.standingArmBendDeg)
+        Self.standingArms(&pose, drawnKmh, t.standingArmBendDeg, body)
         Self.onSlope(&pose, gradient, drawnKmh)
         if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient, t.footSlide) }
         Self.landingFlat(&pose, body, gradient)
@@ -124,13 +124,20 @@ public struct FigureModel {
         }
     }
 
-    /// The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
-    /// forward and back, both elbows bent by the bend. It fades out as the figure starts to move.
-    private static func standingArms(_ pose: inout Pose, _ speedKmh: Double, _ bendDeg: Double) {
-        let still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
+    /// The arms held a little away from the body when standing, so they show: the front upper arm turned a
+    /// quarter of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its
+    /// elbow is as far behind the body as the front hand is in front of it, with the back hand in front of that
+    /// elbow, half as far behind the body. It fades out as the figure starts to move.
+    private static func standingArms(_ pose: inout Pose, _ speedKmh: Double, _ bendDeg: Double, _ body: Body) {
+        let share = 1 - Stride.movingShare(speedKmh / 3.6)
+        let still = bendDeg * share
         if still == 0 { return }
-        pose.shoulder = [pose.shoulder[0] + 0.25 * still, pose.shoulder[1] - 0.25 * still]
-        pose.elbow = [pose.elbow[0] + still, pose.elbow[1] + still]
+        let front = pose.shoulder[0] + 0.25 * still, frontElbow = pose.elbow[0] + still
+        let ahead = body.upperArm * sin(front * deg) + body.forearm * sin((front + frontElbow) * deg)
+        let back = -asin(clamp(ahead / body.upperArm, -1, 1)) / deg
+        let backForearm = asin(clamp(ahead / 2 / body.forearm, -1, 1)) / deg
+        pose.shoulder = [front, lerp(pose.shoulder[1], back, share)]
+        pose.elbow = [frontElbow, lerp(pose.elbow[1], backForearm - back, share)]
     }
 
     /// Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before.

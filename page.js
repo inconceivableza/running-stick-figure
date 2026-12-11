@@ -365,7 +365,7 @@
     state.customColour = $('customColour').value; changed();
   });
 
-  // Each tuning label's note opens and closes on its icon; one is open at a time, and a tap elsewhere or
+  // Each label's note opens and closes on its icon; one is open at a time, and a tap elsewhere or
   // Escape closes it.
   var tipToggles = Array.prototype.slice.call(document.querySelectorAll('.tip-toggle'));
   function showTip(toggle, show) {
@@ -567,12 +567,14 @@
     top.value = state.topKmh;
     var drawn = F.effectiveSpeed(state.kmh, state.topKmh);
     $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + ' km/h';
-    $('readout').innerHTML = '';
-    $('readout').appendChild(document.createTextNode(pace(state.kmh)));
-    $('readout').appendChild(el('span', null, state.kmh < 0.5 ? '' :
+    var stretched = state.kmh >= 0.5 && drawn - state.kmh > 0.05;
+    $('readoutPace').textContent = pace(state.kmh);
+    $('readoutInfo').textContent = state.kmh < 0.5 ? '' :
       F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + ' km/h · ' +
-      Math.round(F.stepsPerMinute(state.kmh)) + ' steps a minute' +
-      (drawn - state.kmh > 0.05 ? ' · drawn as ' + drawn.toFixed(1) + ' km/h' : '')));
+      Math.round(F.stepsPerMinute(state.kmh)) + ' steps a minute' + (stretched ? ' ·' : '');
+    $('drawn').hidden = !stretched;
+    $('drawnOut').textContent = 'As ' + drawn.toFixed(1) + ' km/h';
+    if (!stretched) { showTip($('drawn').querySelector('.tip-toggle'), false); }
     $('bendOut').textContent = percent(state.bend);
     $('lean').value = state.maxLean;
     $('gradient').value = state.gradient;

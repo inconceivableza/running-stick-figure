@@ -1,6 +1,7 @@
 package fit.livepace.stickfigure
 
 import kotlin.math.acos
+import kotlin.math.asin
 import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -48,7 +49,7 @@ class FigureModel(
         if (t.footSlide != 1.0 && algorithm != Algorithm.FOOT_PATH) {
             keepFeetDown(pose, tunedPose(drawnKmh, position, 1.0), body)
         }
-        standingArms(pose, drawnKmh, t.standingArmBendDeg)
+        standingArms(pose, drawnKmh, t.standingArmBendDeg, body)
         onSlope(pose, gradient, drawnKmh)
         if (algorithm == Algorithm.FLAT_CURVES) holdFlat(pose, drawnKmh, position, gradient, t.footSlide)
         return landingFlat(pose, body, gradient)
@@ -126,15 +127,25 @@ class FigureModel(
             }
         }
 
-        /** The arms held a little away from the body when standing: the upper arms turned a quarter of the bend
-         * forward and back, both elbows bent by the bend. It fades out as the figure starts to move. */
-        fun standingArms(pose: Pose, speedKmh: Double, bendDeg: Double) {
-            val still = bendDeg * (1 - Stride.movingShare(speedKmh / 3.6))
+        /**
+         * The arms held a little away from the body when standing, so they show: the front upper arm turned a quarter
+         * of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its elbow is
+         * as far behind the body as the front hand is in front of it, with the back hand in front of that elbow, half
+         * as far behind the body. It fades out as the figure starts to move.
+         */
+        fun standingArms(pose: Pose, speedKmh: Double, bendDeg: Double, body: Body) {
+            val share = 1 - Stride.movingShare(speedKmh / 3.6)
+            val still = bendDeg * share
             if (still == 0.0) return
-            pose.shoulder[0] += 0.25 * still
-            pose.shoulder[1] -= 0.25 * still
-            pose.elbow[0] += still
-            pose.elbow[1] += still
+            val front = pose.shoulder[0] + 0.25 * still
+            val frontElbow = pose.elbow[0] + still
+            val ahead = body.upperArm * sin(front * DEG) + body.forearm * sin((front + frontElbow) * DEG)
+            val back = -asin(clamp(ahead / body.upperArm, -1.0, 1.0)) / DEG
+            val backForearm = asin(clamp(ahead / 2 / body.forearm, -1.0, 1.0)) / DEG
+            pose.shoulder[0] = front
+            pose.shoulder[1] = lerp(pose.shoulder[1], back, share)
+            pose.elbow[0] = frontElbow
+            pose.elbow[1] = lerp(pose.elbow[1], backForearm - back, share)
         }
 
         /** Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before. */

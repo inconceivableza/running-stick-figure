@@ -17,7 +17,11 @@
   <div class="left">
     <section class="panel stage-panel" aria-label="The figure">
       <div class="stage fig"><svg id="stage" role="img" aria-label="The figure at the chosen speed and stride position"></svg></div>
-      <p class="readout" id="readout" aria-live="off"></p>
+      <p class="readout" id="readout" aria-live="off"><span id="readoutPace"></span><span class="readout-info" id="readoutInfo"></span><span class="label-tip readout-drawn" id="drawn" hidden>
+          <span id="drawnOut"></span>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="drawnTip" aria-label="About the speed drawn">i</button>
+          <span class="tip" id="drawnTip" role="tooltip" hidden>The speed whose stride shape is drawn: running speeds are stretched so that the pace set in Fullest bend at is drawn as a sprint, at 24 km/h. The pace, speed and steps a minute are the chosen speed's.</span>
+        </span></p>
 
       <div class="transport">
         <button type="button" id="play" aria-pressed="false">Play</button>
