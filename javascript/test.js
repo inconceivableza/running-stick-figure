@@ -56,4 +56,29 @@ const animation = new F.FigureAnimation(model, { speedKmh: 12 });
 assert.strictEqual(animation.loopFrames(6).length, 6, 'loop frames');
 console.log('ok   svg and animation');
 
+// A leg never jumps between close stride positions, whatever the foot slide: the largest move of a knee, ankle
+// or toe in a thousandth of a stride stays far below a jump's.
+let jumps = 0;
+for (const algorithm of F.ALGORITHMS.map((a) => a.id)) {
+  for (const footSlide of [0.5, 0.8, 1.2, 1.5]) {
+    const sliding = new F.FigureModel({ algorithm, proportions: F.proportionPreset('human').proportions,
+      tuning: { bend: 1.4, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide } });
+    for (const kmh of [3.5, 6, 9, 12, 17]) {
+      let previous = null, largest = 0;
+      for (let i = 0; i <= 1000; i++) {
+        const legs = sliding.pointsAt(kmh, i / 1000).legs.flatMap((l) => [l.knee, l.ankle, l.toe]);
+        if (previous) {
+          legs.forEach((p, j) => { largest = Math.max(largest, Math.hypot(p.x - previous[j].x, p.y - previous[j].y)); });
+        }
+        previous = legs;
+      }
+      if (largest > 0.05) {
+        jumps++;
+        console.log('FAIL ' + algorithm + ' at ' + kmh + ' km/h, foot slide ' + footSlide + ': a leg moves ' + largest.toFixed(3) + ' in a thousandth of a stride');
+      }
+    }
+  }
+}
+if (jumps) { failed++; } else { console.log('ok   legs move smoothly with the foot slide'); }
+
 if (failed) { process.exit(1); }

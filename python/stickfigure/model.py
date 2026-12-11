@@ -81,37 +81,41 @@ class FigureModel:
         return self.points(self.pose(speed_kmh, stride_position, gradient), gradient)
 
 
+# How far a foot is held by _keep_feet_down, as shares of the leg's length: fully while it is no higher than
+# the first above the ground and not at all from the second; and from not at all with the ankle under the
+# hip to fully this far behind it.
+HOLD_LIFT = (0.05, 0.25)
+HOLD_BEHIND = 0.15
+
+
 def _keep_feet_down(pose, unslid, body):
     """The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less
     far) by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by
     the bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts
     further back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only
-    as far as a straight leg reaches."""
+    as far as a straight leg reaches. The hold is for a foot down behind the hip: it fades out as the foot
+    lifts and as it comes forward under the hip, so a foot in the air or in front follows the slide alone."""
     T, S = body.thigh, body.shank
+    low = [min(leg.ankle.y, leg.toe.y) for leg in skeleton(unslid, body).legs]
     for i in range(2):
-        thigh = pose.hip[i] - pose.lean
         unslid_thigh = unslid.hip[i] - unslid.lean
-        if thigh == unslid_thigh:
-            continue
         unslid_shank = unslid_thigh - unslid.knee[i]
+        ankle_x = T * math.sin(unslid_thigh * DEG) + S * math.sin(unslid_shank * DEG)
+        hold = ((1 - smoothstep(HOLD_LIFT[0] * (T + S), HOLD_LIFT[1] * (T + S), low[i]))
+                * smoothstep(0, -HOLD_BEHIND * (T + S), ankle_x))
+        if hold == 0:
+            continue
+        thigh = pose.hip[i] - pose.lean
         foot_angle = unslid_shank + 90 + unslid.ankle[i]
         ankle_y = -T * math.cos(unslid_thigh * DEG) - S * math.cos(unslid_shank * DEG)
-        # The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
-        c = (-ankle_y - T * math.cos(thigh * DEG)) / S
-        if c < -1:
-            continue
-        leg, shank = thigh, None
-        if c <= 1:
-            a = math.acos(c) / DEG
-            for x in (-a, a):
-                if x <= thigh and (shank is None or abs(x - unslid_shank) < abs(shank - unslid_shank)):
-                    shank = x
-        if shank is None:
+        # The shank's angle that puts the ankle at that height, turned back.
+        leg, shank = thigh, -math.acos(clamp((-ankle_y - T * math.cos(thigh * DEG)) / S, -1, 1)) / DEG
+        if shank > thigh:
             leg = -math.acos(clamp(-ankle_y / (T + S), -1, 1)) / DEG
             shank = leg
-        pose.hip[i] = leg + pose.lean
-        pose.knee[i] = leg - shank
-        pose.ankle[i] = foot_angle - 90 - shank
+        pose.hip[i] = lerp(pose.hip[i], leg + pose.lean, hold)
+        pose.knee[i] = lerp(pose.knee[i], leg - shank, hold)
+        pose.ankle[i] = lerp(pose.ankle[i], foot_angle - 90 - shank, hold)
 
 
 def _standing_arms(pose, speed_kmh, bend_deg):

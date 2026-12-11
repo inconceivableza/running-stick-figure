@@ -1,6 +1,5 @@
 package fit.livepace.stickfigure
 
-import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan
 import kotlin.math.atan2
@@ -8,6 +7,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
+import kotlin.math.sin
 
 /** The gradient of the fullest uphill or downhill change of gait. */
 const val STEEPEST = 0.2
@@ -83,40 +83,46 @@ class FigureModel(
 
     private companion object {
         /**
+         * How far a foot is held by keepFeetDown, as shares of the leg's length: fully while it is no higher
+         * than the first above the ground and not at all from the second; and from not at all with the ankle
+         * under the hip to fully this far behind it.
+         */
+        val HOLD_LIFT = doubleArrayOf(0.05, 0.25)
+        const val HOLD_BEHIND = 0.15
+
+        /**
          * The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or
          * less far) by the slide keeps its foot at the height under the hip it has with no slide, at the same
          * angle, by the bend of its knee. So a foot stays on the ground for as long as it does with no slide,
          * and lifts further back (or nearer). Where even a straight leg cannot reach that far back, the thigh
-         * turns back only as far as a straight leg reaches.
+         * turns back only as far as a straight leg reaches. The hold is for a foot down behind the hip: it fades
+         * out as the foot lifts and as it comes forward under the hip, so a foot in the air or in front follows
+         * the slide alone.
          */
         fun keepFeetDown(pose: Pose, unslid: Pose, body: Body) {
             val t = body.thigh
             val s = body.shank
+            val low = skeleton(unslid, body).legs.map { min(it.ankle.y, it.toe.y) }
             for (i in 0..1) {
-                val thigh = pose.hip[i] - pose.lean
                 val unslidThigh = unslid.hip[i] - unslid.lean
-                if (thigh == unslidThigh) continue
                 val unslidShank = unslidThigh - unslid.knee[i]
+                val ankleX = t * sin(unslidThigh * DEG) + s * sin(unslidShank * DEG)
+                val hold = (1 - smoothstep(HOLD_LIFT[0] * (t + s), HOLD_LIFT[1] * (t + s), low[i])) *
+                    smoothstep(0.0, -HOLD_BEHIND * (t + s), ankleX)
+                if (hold == 0.0) continue
+                val thigh = pose.hip[i] - pose.lean
                 val footAngle = unslidShank + 90 + unslid.ankle[i]
                 val ankleY = -t * cos(unslidThigh * DEG) - s * cos(unslidShank * DEG)
-                // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
-                val c = (-ankleY - t * cos(thigh * DEG)) / s
-                if (c < -1) continue
+                // The shank's angle that puts the ankle at that height, turned back.
                 var leg = thigh
-                var shank = Double.NaN
-                if (c <= 1) {
-                    val a = acos(c) / DEG
-                    for (x in doubleArrayOf(-a, a)) {
-                        if (x <= thigh && (shank.isNaN() || abs(x - unslidShank) < abs(shank - unslidShank))) shank = x
-                    }
-                }
-                if (shank.isNaN()) {
+                var shank = -acos(clamp((-ankleY - t * cos(thigh * DEG)) / s, -1.0, 1.0)) / DEG
+                if (shank > thigh) {
                     leg = -acos(clamp(-ankleY / (t + s), -1.0, 1.0)) / DEG
                     shank = leg
                 }
-                pose.hip[i] = leg + pose.lean
-                pose.knee[i] = leg - shank
-                pose.ankle[i] = footAngle - 90 - shank
+                pose.hip[i] = lerp(pose.hip[i], leg + pose.lean, hold)
+                pose.knee[i] = lerp(pose.knee[i], leg - shank, hold)
+                pose.ankle[i] = lerp(pose.ankle[i], footAngle - 90 - shank, hold)
             }
         }
 

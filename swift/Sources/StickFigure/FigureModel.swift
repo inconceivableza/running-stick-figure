@@ -87,40 +87,40 @@ public struct FigureModel {
         points(pose(speedKmh: speedKmh, stridePosition: stridePosition, gradient: gradient), gradient: gradient)
     }
 
+    /// How far a foot is held by keepFeetDown, as shares of the leg's length: fully while it is no higher than
+    /// the first above the ground and not at all from the second; and from not at all with the ankle under the
+    /// hip to fully this far behind it.
+    private static let holdLift = (0.05, 0.25), holdBehind = 0.15
+
     /// The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less
     /// far) by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by
     /// the bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts
     /// further back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only
-    /// as far as a straight leg reaches.
+    /// as far as a straight leg reaches. The hold is for a foot down behind the hip: it fades out as the foot
+    /// lifts and as it comes forward under the hip, so a foot in the air or in front follows the slide alone.
     private static func keepFeetDown(_ pose: inout Pose, _ unslid: Pose, _ body: Body) {
         let t = body.thigh, s = body.shank
+        let low = skeleton(unslid, body: body).legs.map { min($0.ankle.y, $0.toe.y) }
         for i in 0..<2 {
-            let thigh = pose.hip[i] - pose.lean
             let unslidThigh = unslid.hip[i] - unslid.lean
-            if thigh == unslidThigh { continue }
             let unslidShank = unslidThigh - unslid.knee[i]
+            let ankleX = t * sin(unslidThigh * deg) + s * sin(unslidShank * deg)
+            let hold = (1 - smoothstep(holdLift.0 * (t + s), holdLift.1 * (t + s), low[i]))
+                * smoothstep(0, -holdBehind * (t + s), ankleX)
+            if hold == 0 { continue }
+            let thigh = pose.hip[i] - pose.lean
             let footAngle = unslidShank + 90 + unslid.ankle[i]
             let ankleY = -t * cos(unslidThigh * deg) - s * cos(unslidShank * deg)
-            // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
-            let c = (-ankleY - t * cos(thigh * deg)) / s
-            if c < -1 { continue }
+            // The shank's angle that puts the ankle at that height, turned back.
             var leg = thigh
-            var shank: Double?
-            if c <= 1 {
-                let a = acos(c) / deg
-                for x in [-a, a] where x <= thigh {
-                    if let best = shank, abs(best - unslidShank) <= abs(x - unslidShank) { continue }
-                    shank = x
-                }
-            }
-            if shank == nil {
+            var shank = -acos(clamp((-ankleY - t * cos(thigh * deg)) / s, -1, 1)) / deg
+            if shank > thigh {
                 leg = -acos(clamp(-ankleY / (t + s), -1, 1)) / deg
                 shank = leg
             }
-            let sh = shank ?? leg
-            pose.hip[i] = leg + pose.lean
-            pose.knee[i] = leg - sh
-            pose.ankle[i] = footAngle - 90 - sh
+            pose.hip[i] = lerp(pose.hip[i], leg + pose.lean, hold)
+            pose.knee[i] = lerp(pose.knee[i], leg - shank, hold)
+            pose.ankle[i] = lerp(pose.ankle[i], footAngle - 90 - shank, hold)
         }
     }
 

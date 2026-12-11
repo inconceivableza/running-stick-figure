@@ -96,38 +96,42 @@ export class FigureModel {
 }
 
 /**
+ * How far a foot is held by keepFeetDown, as shares of the leg's length: fully while it is no higher than
+ * the first above the ground and not at all from the second; and from not at all with the ankle under the
+ * hip to fully this far behind it.
+ */
+const HOLD_LIFT: readonly [number, number] = [0.05, 0.25], HOLD_BEHIND = 0.15;
+
+/**
  * The foot slide on a pose whose feet follow no path of their own: a thigh turned further back (or less far)
  * by the slide keeps its foot at the height under the hip it has with no slide, at the same angle, by the
  * bend of its knee. So a foot stays on the ground for as long as it does with no slide, and lifts further
  * back (or nearer). Where even a straight leg cannot reach that far back, the thigh turns back only as far as
- * a straight leg reaches.
+ * a straight leg reaches. The hold is for a foot down behind the hip: it fades out as the foot lifts and as
+ * it comes forward under the hip, so a foot in the air or in front follows the slide alone.
  */
 function keepFeetDown(pose: Pose, unslid: Pose, body: Body): void {
   const T = body.thigh, S = body.shank;
+  const low = skeleton(unslid, body).legs.map((leg) => Math.min(leg.ankle.y, leg.toe.y));
   for (let i = 0; i < 2; i++) {
-    const thigh = pose.hip[i] - pose.lean;
     const unslidThigh = unslid.hip[i] - unslid.lean;
-    if (thigh === unslidThigh) { continue; }
     const unslidShank = unslidThigh - unslid.knee[i];
+    const ankleX = T * Math.sin(unslidThigh * DEG) + S * Math.sin(unslidShank * DEG);
+    const hold = (1 - smoothstep(HOLD_LIFT[0] * (T + S), HOLD_LIFT[1] * (T + S), low[i]))
+      * smoothstep(0, -HOLD_BEHIND * (T + S), ankleX);
+    if (hold === 0) { continue; }
+    const thigh = pose.hip[i] - pose.lean;
     const footAngle = unslidShank + 90 + unslid.ankle[i];
     const ankleY = -T * Math.cos(unslidThigh * DEG) - S * Math.cos(unslidShank * DEG);
-    // The shank's angle that puts the ankle at that height: bent back from the thigh, nearest the unslid one.
-    const c = (-ankleY - T * Math.cos(thigh * DEG)) / S;
-    if (c < -1) { continue; }
-    let leg = thigh, shank = NaN;
-    if (c <= 1) {
-      const a = Math.acos(c) / DEG;
-      for (const x of [-a, a]) {
-        if (x <= thigh && (isNaN(shank) || Math.abs(x - unslidShank) < Math.abs(shank - unslidShank))) { shank = x; }
-      }
-    }
-    if (isNaN(shank)) {
+    // The shank's angle that puts the ankle at that height, turned back.
+    let leg = thigh, shank = -Math.acos(clamp((-ankleY - T * Math.cos(thigh * DEG)) / S, -1, 1)) / DEG;
+    if (shank > thigh) {
       leg = -Math.acos(clamp(-ankleY / (T + S), -1, 1)) / DEG;
       shank = leg;
     }
-    pose.hip[i] = leg + pose.lean;
-    pose.knee[i] = leg - shank;
-    pose.ankle[i] = footAngle - 90 - shank;
+    pose.hip[i] = lerp(pose.hip[i], leg + pose.lean, hold);
+    pose.knee[i] = lerp(pose.knee[i], leg - shank, hold);
+    pose.ankle[i] = lerp(pose.ankle[i], footAngle - 90 - shank, hold);
   }
 }
 
