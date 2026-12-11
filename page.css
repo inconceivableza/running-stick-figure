@@ -115,6 +115,39 @@ input[type="range"], input[type="radio"], input[type="checkbox"] { accent-color:
 .default-row strong { color: var(--text); font-weight: 600; }
 .check { display: block; margin-top: 8px; font-size: 13px; color: var(--dim); }
 
+/* Save */
+.save { position: relative; }
+.save summary {
+  list-style: none;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid #555555;
+  border-radius: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.save summary::-webkit-details-marker { display: none; }
+.save[open] summary { border-color: var(--amber); }
+.save-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 270px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+.save-panel fieldset { border: 0; padding: 0; margin: 0 0 8px; display: grid; gap: 2px; }
+.save-panel legend { color: var(--dim); padding: 0; margin-bottom: 2px; }
+.save-panel .row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+.save-panel select { font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+.save-panel .hint { font-size: 12px; margin: 0 0 8px; }
+#saveStatus { color: var(--dim); margin-left: 8px; }
+
 /* Radio cards */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .card {

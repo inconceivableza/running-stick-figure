@@ -379,6 +379,69 @@
     }
   });
 
+  // ---- Saving a file ----
+
+  var E = window.StickFigureExport;
+  var SAVE_FRAMES = 24;
+
+  function chosen(name) {
+    var r = document.querySelector('input[name="' + name + '"]:checked');
+    return r ? r.value : '';
+  }
+  // The figure's colours in a file: as on the page, or the light swatch's dark figure on a light background.
+  function saveColours(background) {
+    var light = background === 'light';
+    var text = light ? '#2B2118' : '#E8DCC8', amber = '#DE9121';
+    var c = state.colour === 'amber' ? { main: amber, accent: text } : { main: text, accent: amber };
+    if (background) { c.background = light ? '#FAF8F4' : '#0A0A0A'; }
+    return c;
+  }
+  function pointsAt(positionInStride, byHand) {
+    var view = { position: positionInStride, byHand: byHand };
+    return F.skeleton(poseOf(view), bodyOf(view), state.gradient / 100);
+  }
+  function saveName(ext) {
+    var speedPart = state.kmh < 0.5 ? 'standing' : state.kmh.toFixed(1).replace('.', '_') + 'kmh';
+    return 'stick-figure-' + state.style + '-' + speedPart + '.' + ext;
+  }
+
+  $('saveGo').addEventListener('click', function () {
+    var format = chosen('saveFormat');
+    var options = {
+      heightPx: Number($('saveHeight').value),
+      colours: saveColours(chosen('saveBackground')),
+      gradient: state.gradient / 100,
+      groundLine: $('saveGround').checked
+    };
+    var status = $('saveStatus');
+    status.textContent = 'Saving...';
+    var frames = [], durationS = 0;
+    if (format === 'anim-svg' || format === 'apng') {
+      for (var i = 0; i < SAVE_FRAMES; i++) { frames.push(pointsAt(wrap(state.position + i / SAVE_FRAMES), false)); }
+      durationS = 1 / (F.stridesPerSecond(state.kmh) * state.rate);
+    }
+    var done = function () { status.textContent = 'Saved.'; };
+    var failed = function (e) { status.textContent = 'Not saved: ' + e.message; };
+    if (format === 'svg') {
+      E.download(E.stillSvg(pointsAt(state.position, true), state.style, options), 'image/svg+xml', saveName('svg'));
+      done();
+    } else if (format === 'png') {
+      E.pngFromSvg(E.stillSvg(pointsAt(state.position, true), state.style, options)).then(function (png) {
+        E.download(png, 'image/png', saveName('png'));
+        done();
+      }, failed);
+    } else if (format === 'anim-svg') {
+      E.download(E.animatedSvg(frames, state.style, options, durationS), 'image/svg+xml', saveName('svg'));
+      done();
+    } else {
+      Promise.all(frames.map(function (points) { return E.pngFromSvg(E.stillSvg(points, state.style, options)); }))
+        .then(function (pngs) {
+          E.download(E.apng(pngs, 1000 * durationS / SAVE_FRAMES), 'image/apng', saveName('png'));
+          done();
+        }, failed);
+    }
+  });
+
   // ---- Showing the state ----
 
   function setupText() {

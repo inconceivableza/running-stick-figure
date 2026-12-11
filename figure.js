@@ -149,7 +149,7 @@
     };
   }
 
-  // ---- Algorithms 1 and 2: one stride, scaled by a single bend factor ----
+  // ---- Eased bend: one stride, scaled by a single bend factor ----
 
   function bendPose(bend, kmh, position) {
     var b = clamp(bend, 0, 1.1);
@@ -169,7 +169,7 @@
     return buildPose(position, lean, -0.5 * lean, lift, leg, arm);
   }
 
-  // ---- Algorithm 3: key poses of four gaits, blended by speed ----
+  // ---- Key poses: four gaits, blended by speed ----
   // Eight poses a stride for one leg and its own side's arm, from that foot's landing.
 
   var GAITS = [
@@ -218,7 +218,7 @@
       mix('lift', position * 2), leg, arm);
   }
 
-  // ---- Algorithm 4: a curve of its own for each joint, walking and running apart ----
+  // ---- Gait curves: a curve of its own for each joint, walking and running apart ----
 
   function leanFor(v) {
     return movingShare(v) * lerp(1 + 2 * Math.min(v, 2.4), 5 + 1.6 * (Math.max(v, 1.9) - 2), runShare(v));
@@ -320,7 +320,7 @@
     return pose;
   }
 
-  // ---- Algorithm 5: the feet are placed, the hips and knees follow ----
+  // ---- Foot path: the feet are placed, the hips and knees follow ----
 
   function footPathPose(kmh, position, body) {
     var B = body || BODY, T = B.thigh, S = B.shank, LEG = T + S;

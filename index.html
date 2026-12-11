@@ -24,6 +24,37 @@
         <button type="button" id="pause" aria-pressed="false">Pause</button>
         <button type="button" id="stop">Stop</button>
         <button type="button" id="cycle" aria-pressed="false" title="Run up through the paces from standing to a sprint and back down, about four steps at each">Cycle</button>
+        <details class="save" id="save">
+          <summary>Save</summary>
+          <div class="save-panel">
+            <fieldset>
+              <legend>Save as</legend>
+              <label><input type="radio" name="saveFormat" value="svg" checked> Static SVG</label>
+              <label><input type="radio" name="saveFormat" value="png"> Static PNG</label>
+              <label><input type="radio" name="saveFormat" value="anim-svg"> Animated SVG</label>
+              <label><input type="radio" name="saveFormat" value="apng"> Animated APNG</label>
+            </fieldset>
+            <fieldset>
+              <legend>Background</legend>
+              <label><input type="radio" name="saveBackground" value="" checked> none</label>
+              <label><input type="radio" name="saveBackground" value="dark"> dark</label>
+              <label><input type="radio" name="saveBackground" value="light"> light</label>
+            </fieldset>
+            <label class="row">Height
+              <select id="saveHeight">
+                <option value="32">32 px</option>
+                <option value="64">64 px</option>
+                <option value="128">128 px</option>
+                <option value="256" selected>256 px</option>
+                <option value="512">512 px</option>
+              </select>
+            </label>
+            <label class="row"><input type="checkbox" id="saveGround"> Ground line</label>
+            <p class="hint">A still shows the figure at the stride position above. An animation is one stride, looped, at the speed and playback rate above, in 24 frames.</p>
+            <button type="button" id="saveGo">Save file</button>
+            <span id="saveStatus" role="status"></span>
+          </div>
+        </details>
         <fieldset class="inline" id="rates">
           <legend>Playing at</legend>
           <label><input type="radio" name="rate" value="1" checked> full speed</label>
@@ -139,6 +170,7 @@
 </main>
 
 <script src="figure.js"></script>
+<script src="export.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

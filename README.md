@@ -1,0 +1,106 @@
+# Stick figure runner
+
+A side-on stick figure for LivePace that shows a pace. It is drawn from the bend of its joints, and it can be animated through a stride so that it is seen to run. This folder is a working mockup: a web page to choose how the figure moves and how it is drawn, at the size of the app's text and larger, and to save the figure as an image.
+
+Open `index.html` in a browser straight from this folder. It needs no server, no build and nothing from the network.
+
+## What the page shows
+
+The stage on the left shows the figure at the chosen speed and stride position, on a ground line whose marks move with the stride. Its controls:
+
+- **Speed** (0 to 24 km/h, shown as a pace per km) and **Stride position** (0 to 100%, where 0 is the near foot landing). Dragging the stride position back and forth makes the figure run.
+- **Play**, **Pause** and **Stop**. Play runs through the stride at that speed's real step rate, at full, half or quarter speed. Pause holds the figure where it is. Stop returns it to the default stride position, which "Make this position the default" sets. Space plays and pauses, and the arrow keys step through the stride.
+- **Cycle** runs the speed up through the twelve paces of the pace ladder, from standing to a sprint, and back down again. It moves from each pace to the next over four steps.
+- **Save** writes the figure to a file (see "Saving the figure").
+- **Gradient** (-20% to +20%) slopes the ground. The figure leans into a hill and drives its knees higher going up, and runs more upright with softer knees going down. Its feet land on the slope and lie flat on it.
+- **Tuning**:
+  - **Bend** scales every joint.
+  - **Forward lean** sets the torso's lean at a sprint.
+  - **Fullest bend at** sets the pace that is drawn as a sprint.
+
+The panels on the right:
+
+- **Speed to joints**: the algorithms that turn speed and stride position into joint bends (see "The algorithms"). Each card shows the same speed and position by its own rule.
+- **Figure style**: how the figure is drawn, in the text colour or in amber.
+- **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
+- **Proportions**: preset sets of segment lengths, and sliders for each length (head, neck, upper arm, lower arm, torso, upper leg, lower leg, feet).
+- **Paces**: the chosen setup at twelve paces from standing to 2:30 /km, at the chosen stride position.
+- **One stride**: twelve positions through one stride at the chosen speed.
+- **Joints**: the bend of each joint in degrees, the figure's first-level parameters. Moving one sets the pose by hand until "Follow speed and stride again" is pressed.
+- **Selected setup**: the choices as JSON, with a Copy button.
+
+The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flat foot; Fine line depth; Bend 140%; fullest bend at 12 km/h; forward lean 20.5 degrees; Human proportions.
+
+## The model
+
+The figure has two levels of parameters.
+
+**Level 1, the pose**: the bend of each joint in degrees, where 0 is standing straight with the arms hanging. The arm and leg joints have a near side and a far side.
+
+| Joint | What the angle is |
+|---|---|
+| ankle | toes raised from square to the shank |
+| knee | shank bent back from the thigh's line |
+| hip | thigh forward of the trunk's line |
+| neck | head forward of the trunk's line (negative: held back) |
+| shoulder | upper arm forward of the trunk's line |
+| elbow | forearm bent up from the upper arm's line |
+| lean | trunk forward of upright |
+| lift | the lowest foot's height above the ground, in standing heights (the flight of a running stride) |
+
+**Level 2, speed and stride position**: an algorithm turns a speed in km/h and a stride position from 0 to 1 into a pose. The far side does what the near side does half a stride later. The step rate rises with speed, from about 115 steps a minute in a 5 km/h walk to about 195 in a 24 km/h sprint. The figure walks below about 7.5 km/h and runs above it.
+
+After the algorithm, the same steps apply to every pose: bend, forward lean, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
+
+### The algorithms
+
+- **Eased bend**: one stride shape for every speed, with every joint's bend rising quickly at low speeds and levelling off towards a sprint.
+- **Key poses**: a walk, a jog, a run and a sprint, each set by hand as eight poses through the stride, blended by speed.
+- **Gait curves**: each joint follows a curve of its own through the stride, shaped on measured strides. Walking and running are different strides.
+- **Curves, flat foot**: Gait curves, with each foot held flat on the ground from its touchdown. It holds it for half as long as Foot path keeps its foot flat.
+- **Foot path**: the feet are placed first. A foot stays still on the ground while it is down and is lifted higher behind as the speed rises. The hips and knees are solved to reach the feet, so a planted foot does not slide.
+
+### Drawing
+
+`skeleton(pose, body, gradient)` turns a pose into points: hip, shoulder, the head's direction, and for each side the knee, ankle, toe, elbow and hand. Lengths are in standing heights, with the hip above x = 0. The figure is raised so that its lowest point lies on the ground line, y = gradient times x (or `lift` above it).
+
+`markup(points, style, px)` draws the points as SVG for a `viewBox` of `viewBox()`. The figure takes its colour from the element's `currentColor` and its second colour from the CSS variable `--fig-accent`. `px` is the pixels per standing height: no stroke is drawn thinner than 1.3 pixels, so the figure stays whole at text size.
+
+The styles: Line, Line with depth (the far limbs fainter), Fine line (a thinner stroke, open head), Pictogram (Line with the near arm and leg outlined in black), Fine line depth, and Two colours (the near limbs in the second colour).
+
+Proportions are segment lengths on any common scale. `bodyFrom(ratios)` scales them so that head, neck, torso and legs make one standing height. The arms and feet keep the same scale but are not part of the height.
+
+## Saving the figure
+
+The Save button opens a menu:
+
+- **Static SVG** or **Static PNG**: the figure at the current stride position (or the pose set by hand).
+- **Animated SVG** or **Animated APNG**: one stride, looped, at the current speed and playback rate, in 24 frames that start at the current stride position.
+- **Background**: none (transparent), dark or light. On a light background the figure is drawn in the light swatch's dark colour.
+- **Height**: 32 to 512 px. The width follows the figure's box.
+- **Ground line**: also draws the ground at the current gradient.
+
+A saved SVG has its colours written in, so it needs no page CSS. The animated SVG shows one frame at a time by SMIL `animate`; where SMIL does not run, it shows its first frame. Each PNG is drawn by the browser from the SVG on a canvas. The APNG is those PNG frames joined into one file in `export.js` (an `acTL` chunk, then an `fcTL` chunk and the image data for each frame), with no library.
+
+## The code
+
+| File | What it holds |
+|---|---|
+| `index.html` | the page's markup: the stage, the controls and the panels |
+| `figure.js` | the model, with nothing of the page in it: the algorithms, the slope, proportions, `skeleton` and `markup`, as `window.StickFigure` |
+| `export.js` | the files: still and animated SVG, PNG from SVG, and the APNG encoder, as `window.StickFigureExport` |
+| `page.js` | the controls: the page's state, drawing every view from it, playing, cycling, saving, and keeping the choices |
+| `page.css` | the page's look, in the app's colours (dark ground, cream text, amber #DE9121) |
+
+`figure.js` is the part to port to the apps. Its public functions:
+
+| Function | What it does |
+|---|---|
+| `poseFor(algorithmId, kmh, position, { bend, topKmh, body, maxLean, gradient })` | the level-1 pose for a speed and stride position |
+| `skeleton(pose, body, gradient)` | the points of a pose |
+| `markup(points, styleId, px)` | the SVG of the points |
+| `bodyFrom(ratios)` | the segment lengths of a set of proportions |
+| `stridesPerSecond(kmh)`, `stepsPerMinute(kmh)`, `strideLength(kmh)` | the stride's timing and length, for animating it and moving the ground |
+| `ALGORITHMS`, `STYLES`, `PROPORTIONS` | the choices, each with an id, a name and a note |
+
+To animate a figure, advance the stride position by `stridesPerSecond(kmh)` times the time elapsed, wrapped to 0..1, and draw `markup(skeleton(poseFor(...)))` each frame. Each frame's pose is worked out afresh from the speed and stride position, with no state carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed and gradient, and caches it.
