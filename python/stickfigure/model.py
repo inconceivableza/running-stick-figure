@@ -121,16 +121,17 @@ def _keep_feet_down(pose, unslid, body):
 def _standing_arms(pose, speed_kmh, bend_deg, body):
     """The arms held a little away from the body when standing, so they show: the front upper arm turned a
     quarter of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its
-    elbow is as far behind the body as the front hand is in front of it, with the back hand in front of that
-    elbow, half as far behind the body. It fades out as the figure starts to move."""
+    elbow is two thirds as far behind the body as the front hand is in front of it, with the back hand in
+    front of that elbow, half as far behind the body. It fades out as the figure starts to move."""
     share = 1 - moving_share(speed_kmh / 3.6)
     still = bend_deg * share
     if still == 0:
         return
     front, front_elbow = pose.shoulder[0] + 0.25 * still, pose.elbow[0] + still
     ahead = body.upper_arm * math.sin(front * DEG) + body.forearm * math.sin((front + front_elbow) * DEG)
-    back = -math.asin(clamp(ahead / body.upper_arm, -1, 1)) / DEG
-    back_forearm = math.asin(clamp(ahead / 2 / body.forearm, -1, 1)) / DEG
+    behind = 2 * ahead / 3
+    back = -math.asin(clamp(behind / body.upper_arm, -1, 1)) / DEG
+    back_forearm = math.asin(clamp(behind / 2 / body.forearm, -1, 1)) / DEG
     pose.shoulder = [front, lerp(pose.shoulder[1], back, share)]
     pose.elbow = [front_elbow, lerp(pose.elbow[1], back_forearm - back, share)]
 

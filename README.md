@@ -22,7 +22,7 @@ The stage on the left shows the figure at the chosen speed and stride position, 
   - **Forward lean** sets the torso's lean at a sprint.
   - **Fullest bend at** sets the pace that is drawn as a sprint. When it stretches the chosen speed, the readout under the figure adds "As x km/h", the speed whose stride shape is drawn, with a note on its icon.
   - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
-  - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the front upper arm turned a quarter of the angle forward and its elbow bent by it, and the back upper arm turned back until its elbow is as far behind the body as the front hand is in front, with the back hand in front of that elbow, half as far behind the body. It fades out as the figure starts to move.
+  - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the front upper arm turned a quarter of the angle forward and its elbow bent by it, and the back upper arm turned back until its elbow is two thirds as far behind the body as the front hand is in front, with the back hand in front of that elbow, half as far behind the body. It fades out as the figure starts to move.
 
 The panels on the right:
 

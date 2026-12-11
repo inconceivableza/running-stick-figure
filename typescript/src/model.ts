@@ -137,9 +137,9 @@ function keepFeetDown(pose: Pose, unslid: Pose, body: Body): void {
 
 /**
  * The arms held a little away from the body when standing, so they show: the front upper arm turned a quarter
- * of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its elbow is as
- * far behind the body as the front hand is in front of it, with the back hand in front of that elbow, half as
- * far behind the body. It fades out as the figure starts to move.
+ * of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its elbow is two
+ * thirds as far behind the body as the front hand is in front of it, with the back hand in front of that elbow,
+ * half as far behind the body. It fades out as the figure starts to move.
  */
 function standingArms(pose: Pose, speedKmh: number, bendDeg: number, body: Body): void {
   const share = 1 - movingShare(speedKmh / 3.6);
@@ -147,8 +147,9 @@ function standingArms(pose: Pose, speedKmh: number, bendDeg: number, body: Body)
   if (still === 0) { return; }
   const front = pose.shoulder[0] + 0.25 * still, frontElbow = pose.elbow[0] + still;
   const ahead = body.upperArm * Math.sin(front * DEG) + body.forearm * Math.sin((front + frontElbow) * DEG);
-  const back = -Math.asin(clamp(ahead / body.upperArm, -1, 1)) / DEG;
-  const backForearm = Math.asin(clamp(ahead / 2 / body.forearm, -1, 1)) / DEG;
+  const behind = 2 * ahead / 3;
+  const back = -Math.asin(clamp(behind / body.upperArm, -1, 1)) / DEG;
+  const backForearm = Math.asin(clamp(behind / 2 / body.forearm, -1, 1)) / DEG;
   pose.shoulder = [front, lerp(pose.shoulder[1], back, share)];
   pose.elbow = [frontElbow, lerp(pose.elbow[1], backForearm - back, share)];
 }

@@ -130,8 +130,8 @@ class FigureModel(
         /**
          * The arms held a little away from the body when standing, so they show: the front upper arm turned a quarter
          * of the bend forward and its elbow bent by the bend, and the back upper arm turned back until its elbow is
-         * as far behind the body as the front hand is in front of it, with the back hand in front of that elbow, half
-         * as far behind the body. It fades out as the figure starts to move.
+         * two thirds as far behind the body as the front hand is in front of it, with the back hand in front of that
+         * elbow, half as far behind the body. It fades out as the figure starts to move.
          */
         fun standingArms(pose: Pose, speedKmh: Double, bendDeg: Double, body: Body) {
             val share = 1 - Stride.movingShare(speedKmh / 3.6)
@@ -140,8 +140,9 @@ class FigureModel(
             val front = pose.shoulder[0] + 0.25 * still
             val frontElbow = pose.elbow[0] + still
             val ahead = body.upperArm * sin(front * DEG) + body.forearm * sin((front + frontElbow) * DEG)
-            val back = -asin(clamp(ahead / body.upperArm, -1.0, 1.0)) / DEG
-            val backForearm = asin(clamp(ahead / 2 / body.forearm, -1.0, 1.0)) / DEG
+            val behind = 2 * ahead / 3
+            val back = -asin(clamp(behind / body.upperArm, -1.0, 1.0)) / DEG
+            val backForearm = asin(clamp(behind / 2 / body.forearm, -1.0, 1.0)) / DEG
             pose.shoulder[0] = front
             pose.shoulder[1] = lerp(pose.shoulder[1], back, share)
             pose.elbow[0] = frontElbow
