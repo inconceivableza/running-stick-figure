@@ -1,0 +1,511 @@
+/* The controls of the stick figure page: everything drawn comes from StickFigure (figure.js). */
+(function () {
+  'use strict';
+
+  var F = window.StickFigure;
+  var SVG = 'http://www.w3.org/2000/svg';
+  var STORE = 'stick-figure-setup';
+  var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient'];
+  var RATIOS = [
+    { key: 'head', name: 'Head', min: 8, max: 36 },
+    { key: 'neck', name: 'Neck', min: 0, max: 8 },
+    { key: 'upperArm', name: 'Upper arm', min: 8, max: 26 },
+    { key: 'forearm', name: 'Lower arm', min: 8, max: 26 },
+    { key: 'trunk', name: 'Torso', min: 18, max: 40 },
+    { key: 'thigh', name: 'Upper leg', min: 14, max: 34 },
+    { key: 'shank', name: 'Lower leg', min: 14, max: 34 },
+    { key: 'foot', name: 'Feet', min: 6, max: 18 }
+  ];
+  var CUSTOM = { id: 'custom', name: 'Custom', note: 'Set by the sliders below.' };
+  var STAGE = { x: -0.8, y: -1.14, w: 1.6, h: 1.36 };   // room below for the ground's slope
+  var TEXT_SIZES = [14, 16, 18, 22, 28];
+  var BIG_SIZES = [32, 48, 72, 120];
+  var LADDER = [0, 3.5, 5, 6.5, 8, 9.5, 11, 12.5, 14.5, 17, 20, 24];
+  var CYCLE_STEPS = 4;      // steps taken going from one pace of the ladder to the next
+  var CYCLE_LEGS = 2 * (LADDER.length - 1);
+  var STRIP = 12;
+  var JOINTS = [
+    { key: 'ankle', name: 'Ankle', min: -50, max: 45, pair: true },
+    { key: 'knee', name: 'Knee', min: 0, max: 150, pair: true },
+    { key: 'hip', name: 'Hip', min: -45, max: 110, pair: true },
+    { key: 'neck', name: 'Neck', min: -30, max: 30 },
+    { key: 'shoulder', name: 'Shoulder', min: -90, max: 90, pair: true },
+    { key: 'elbow', name: 'Elbow', min: 0, max: 150, pair: true },
+    { key: 'lean', name: 'Lean', min: -10, max: 30 },
+    { key: 'lift', name: 'Lift', min: 0, max: 0.15, step: 0.002, places: 3 }
+  ];
+
+  var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
+  var state = {
+    algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text',
+    bend: 1.4, topKmh: 12, defaultPosition: 0.44,
+    kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
+    cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
+    proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).ratios), maxLean: 20.5, gradient: 0,
+    manual: null            // a pose set by hand on the joint sliders, or null
+  };
+
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(STORE) || '{}');
+    KEPT.forEach(function (k) { if (saved[k] != null && typeof saved[k] === typeof state[k]) { state[k] = saved[k]; } });
+    if (!F.RATIO_KEYS.every(function (k) { return typeof state.ratios[k] === 'number'; })) {
+      state.ratios = copyRatios(presetOf(DEFAULTS.proportions).ratios);
+      state.proportions = DEFAULTS.proportions;
+    }
+    if (state.proportions !== 'custom' && !presetOf(state.proportions)) { state.proportions = matchingPreset(state.ratios); }
+    if (!F.ALGORITHMS.some(function (a) { return a.id === state.algorithm; })) { state.algorithm = DEFAULTS.algorithm; }
+    if (!F.STYLES.some(function (st) { return st.id === state.style; })) { state.style = DEFAULTS.style; }
+    state.position = state.defaultPosition;
+  } catch (e) { /* a browser that keeps nothing still shows the page */ }
+
+  function copyRatios(r) {
+    var out = {};
+    F.RATIO_KEYS.forEach(function (k) { out[k] = r[k]; });
+    return out;
+  }
+  function presetOf(id) {
+    for (var i = 0; i < F.PROPORTIONS.length; i++) { if (F.PROPORTIONS[i].id === id) { return F.PROPORTIONS[i]; } }
+    return null;
+  }
+  // The preset the sliders' lengths are, or custom.
+  function matchingPreset(r) {
+    for (var i = 0; i < F.PROPORTIONS.length; i++) {
+      var pr = F.PROPORTIONS[i].ratios;
+      if (F.RATIO_KEYS.every(function (k) { return Math.abs(pr[k] - r[k]) < 1e-9; })) { return F.PROPORTIONS[i].id; }
+    }
+    return 'custom';
+  }
+  function $(id) { return document.getElementById(id); }
+
+  // The speed at a number of steps along the cycle: up the ladder from standing to the sprint, then back
+  // down, easing from each pace into the next.
+  function cycleSpeed(steps) {
+    var total = CYCLE_LEGS * CYCLE_STEPS;
+    var u = steps - Math.floor(steps / total) * total;
+    var leg = Math.floor(u / CYCLE_STEPS), t = (u - leg * CYCLE_STEPS) / CYCLE_STEPS;
+    var n = LADDER.length - 1;
+    var from = leg < n ? leg : 2 * n - leg, to = leg < n ? leg + 1 : 2 * n - leg - 1;
+    var eased = t * t * (3 - 2 * t);
+    return LADDER[from] + (LADDER[to] - LADDER[from]) * eased;
+  }
+  // Steps along the cycle to the ladder's pace nearest a speed, on the way up.
+  function cycleStepsAt(kmh) {
+    var best = 0;
+    LADDER.forEach(function (k, i) { if (Math.abs(k - kmh) < Math.abs(LADDER[best] - kmh)) { best = i; } });
+    return best * CYCLE_STEPS;
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text != null) { e.textContent = text; }
+    return e;
+  }
+  function figureSvg(px) {
+    var s = document.createElementNS(SVG, 'svg');
+    s.setAttribute('viewBox', F.viewBox());
+    s.setAttribute('width', (px * F.VIEW.w).toFixed(2));
+    s.setAttribute('height', (px * F.VIEW.h).toFixed(2));
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  }
+  function wrap(x) { return x - Math.floor(x); }
+  function pace(kmh) {
+    if (kmh < 0.5) { return 'Standing'; }
+    var s = Math.round(3600 / kmh);
+    return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60) + ' /km';
+  }
+  function percent(x) { return Math.round(x * 100) + '%'; }
+
+  // ---- What each small figure shows ----
+
+  var views = [];           // { svg, px, algorithm?, style?, proportions?, kmh?, position?, byHand? }
+  function bodyOf(view) {
+    var preset = view.proportions && presetOf(view.proportions);
+    return F.bodyFrom(preset ? preset.ratios : state.ratios);
+  }
+  function poseOf(view) {
+    if (state.manual && view.byHand) { return state.manual; }
+    return F.poseFor(view.algorithm || state.algorithm,
+      view.kmh == null ? state.kmh : view.kmh,
+      view.position == null ? state.position : view.position,
+      { bend: state.bend, topKmh: state.topKmh, body: bodyOf(view), maxLean: state.maxLean, gradient: state.gradient / 100 });
+  }
+  function draw(view) {
+    view.svg.innerHTML = F.markup(F.skeleton(poseOf(view), bodyOf(view), state.gradient / 100), view.style || state.style, view.px);
+  }
+  function addView(svg, px, extra) {
+    var v = { svg: svg, px: px };
+    Object.keys(extra || {}).forEach(function (k) { v[k] = extra[k]; });
+    views.push(v);
+    return v;
+  }
+
+  // ---- The stage ----
+
+  var stage = $('stage');
+  stage.setAttribute('viewBox', [STAGE.x, STAGE.y, STAGE.w, STAGE.h].join(' '));
+
+  function drawStage() {
+    var px = (stage.clientWidth || 400) / STAGE.w;
+    var pose = state.manual || poseOf({});
+    var len = F.strideLength(state.kmh);
+    var gap = len > 0.01 ? len / Math.max(1, Math.round(len / 0.25)) : 0.25;
+    var g = state.gradient / 100, across = 1 / Math.sqrt(1 + g * g);   // along the slope to across the page
+    gap *= across;
+    var shift = state.ground && !state.manual ? (state.position * len * across) % gap : 0;
+    var right = STAGE.x + STAGE.w;
+    function at(x) { return x.toFixed(3) + ' ' + (-g * x).toFixed(3); }
+    var marks = 'M' + at(STAGE.x) + 'L' + at(right);
+    for (var x = Math.ceil((STAGE.x + shift) / gap) * gap - shift; x <= right; x += gap) {
+      marks += 'M' + at(x) + 'v0.035';
+    }
+    stage.innerHTML = '<path class="ground" fill="none" stroke-width="0.006" d="' + marks + '"/>' +
+      F.markup(F.skeleton(pose, bodyOf({}), g), state.style, px);
+  }
+
+  // ---- Radio cards ----
+
+  var cards = [];
+  function buildCards(container, list, key) {
+    list.forEach(function (item) {
+      var label = el('label', 'card');
+      var name = el('span', 'name');
+      var input = el('input');
+      input.type = 'radio'; input.name = key; input.value = item.id;
+      name.appendChild(input);
+      name.appendChild(document.createTextNode(' ' + item.name));
+      var thumb = el('span', 'thumb fig');
+      var svg = figureSvg(72);
+      thumb.appendChild(svg);
+      label.appendChild(name); label.appendChild(thumb); label.appendChild(el('span', 'note', item.note));
+      container.appendChild(label);
+      input.addEventListener('change', function () {
+        state[key] = item.id;
+        if (item.ratios) { state.ratios = copyRatios(item.ratios); }
+        changed();
+      });
+      var extra = { byHand: key !== 'algorithm' };
+      extra[key] = item.id;
+      addView(svg, 72, extra);
+      cards.push({ label: label, input: input, key: key, id: item.id });
+    });
+  }
+  buildCards($('algorithms'), F.ALGORITHMS, 'algorithm');
+  buildCards($('styles'), F.STYLES, 'style');
+  buildCards($('proportions'), F.PROPORTIONS.concat([CUSTOM]), 'proportions');
+
+  // ---- Segment lengths ----
+
+  var ratioInputs = [];
+  RATIOS.forEach(function (r) {
+    var cell = el('div', 'ratio');
+    var id = 'ratio-' + r.key;
+    var label = el('label', null, r.name);
+    label.htmlFor = id;
+    var input = el('input'), out = el('output');
+    input.type = 'range'; input.id = id; input.min = r.min; input.max = r.max; input.step = 0.5;
+    out.htmlFor = id;
+    input.addEventListener('input', function () {
+      state.ratios[r.key] = Number(input.value);
+      state.proportions = matchingPreset(state.ratios);
+      changed();
+    });
+    cell.appendChild(label); cell.appendChild(input); cell.appendChild(out);
+    $('ratios').appendChild(cell);
+    ratioInputs.push({ ratio: r, input: input, out: out });
+  });
+
+  // ---- Sizes ----
+
+  var paceTexts = [];
+  [['dark', "On the app's dark ground"], ['light', 'On a light ground']].forEach(function (sw) {
+    var box = el('div', 'swatch ' + sw[0]);
+    box.appendChild(el('h3', null, sw[1]));
+    TEXT_SIZES.forEach(function (size) {
+      var row = el('div', 'sample fig');
+      row.style.fontSize = size + 'px';
+      var px = 1.25 * size / F.VIEW.h;
+      var svg = figureSvg(px);
+      row.appendChild(svg);
+      var p = el('span', 'pace');
+      paceTexts.push(p);
+      row.appendChild(p);
+      row.appendChild(el('span', 'rest', 'Finish 11:42'));
+      row.appendChild(el('span', 'size', size + ' px'));
+      box.appendChild(row);
+      addView(svg, px, { byHand: true });
+    });
+    var bigs = el('div', 'bigs fig');
+    BIG_SIZES.forEach(function (size) {
+      var fig = el('figure');
+      var svg = figureSvg(size);
+      fig.appendChild(svg);
+      fig.appendChild(el('figcaption', null, size + ' px'));
+      bigs.appendChild(fig);
+      addView(svg, size, { byHand: true });
+    });
+    box.appendChild(bigs);
+    $('swatches').appendChild(box);
+  });
+
+  // ---- Paces ----
+
+  var ladderCells = [];
+  LADDER.forEach(function (kmh) {
+    var cell = el('button', 'cell fig');
+    cell.type = 'button';
+    var pair = el('span', 'pair');
+    var big = figureSvg(56), small = figureSvg(19);
+    pair.appendChild(big); pair.appendChild(small);
+    cell.appendChild(pair);
+    cell.appendChild(el('span', 'label', pace(kmh)));
+    cell.appendChild(el('span', 'sub', kmh < 0.5 ? '0 km/h' : kmh + ' km/h'));
+    cell.addEventListener('click', function () { state.kmh = kmh; state.cycling = false; state.manual = null; changed(); });
+    $('ladder').appendChild(cell);
+    addView(big, 56, { kmh: kmh });
+    addView(small, 19, { kmh: kmh });
+    ladderCells.push({ cell: cell, kmh: kmh });
+  });
+
+  // ---- One stride ----
+
+  var stripCells = [];
+  for (var k = 0; k < STRIP; k++) {
+    (function (position) {
+      var cell = el('button', 'cell fig');
+      cell.type = 'button';
+      var svg = figureSvg(56);
+      cell.appendChild(svg);
+      cell.appendChild(el('span', 'label', percent(position)));
+      cell.addEventListener('click', function () {
+        state.position = position; state.playing = false; state.manual = null; changed();
+      });
+      $('strip').appendChild(cell);
+      addView(svg, 56, { position: position });
+      stripCells.push({ cell: cell, position: position });
+    })(k / STRIP);
+  }
+
+  // ---- Joints ----
+
+  var jointInputs = [];
+  (function () {
+    var box = $('joints');
+    box.appendChild(el('span', 'head', ''));
+    box.appendChild(el('span', 'head', 'Near side'));
+    box.appendChild(el('span', 'head', 'Far side'));
+    JOINTS.forEach(function (j) {
+      box.appendChild(el('span', 'name', j.name));
+      [0, 1].forEach(function (side) {
+        var cell = el('span', 'cellj');
+        if (!j.pair && side === 1) { box.appendChild(cell); return; }
+        var input = el('input'), out = el('output');
+        input.type = 'range'; input.min = j.min; input.max = j.max; input.step = j.step || 1;
+        input.setAttribute('aria-label', j.name + (j.pair ? (side ? ', far side' : ', near side') : ''));
+        input.addEventListener('input', function () {
+          if (!state.manual) { state.manual = JSON.parse(JSON.stringify(poseOf({}))); }
+          state.playing = false;
+          if (j.pair) { state.manual[j.key][side] = Number(input.value); } else { state.manual[j.key] = Number(input.value); }
+          changed();
+        });
+        cell.appendChild(input); cell.appendChild(out);
+        box.appendChild(cell);
+        jointInputs.push({ joint: j, side: j.pair ? side : null, input: input, out: out });
+      });
+    });
+  })();
+
+  // ---- Controls ----
+
+  var speed = $('speed'), position = $('position'), bend = $('bend'), top = $('top');
+
+  $('play').addEventListener('click', function () { state.playing = true; state.manual = null; changed(); });
+  $('pause').addEventListener('click', function () { state.playing = false; changed(); });
+  $('cycle').addEventListener('click', function () {
+    state.cycling = !state.cycling;
+    if (state.cycling) {
+      state.cycleSteps = cycleStepsAt(state.kmh);
+      state.kmh = cycleSpeed(state.cycleSteps);
+      state.playing = true;
+      state.manual = null;
+    }
+    changed();
+  });
+  $('stop').addEventListener('click', function () {
+    state.playing = false; state.cycling = false; state.manual = null; state.position = state.defaultPosition; changed();
+  });
+  speed.addEventListener('input', function () {
+    state.kmh = Number(speed.value); state.cycling = false; state.manual = null; changed();
+  });
+  position.addEventListener('input', function () {
+    state.position = Math.min(Number(position.value), 0.9999); state.playing = false; state.manual = null; changed();
+  });
+  bend.addEventListener('input', function () { state.bend = Number(bend.value); changed(); });
+  top.addEventListener('input', function () { state.topKmh = Number(top.value); changed(); });
+  $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
+  $('gradient').addEventListener('input', function () { state.gradient = Number($('gradient').value); changed(); });
+  $('ground').addEventListener('change', function () { state.ground = $('ground').checked; changed(); });
+  $('setDefault').addEventListener('click', function () { state.defaultPosition = state.position; changed(); });
+  $('follow').addEventListener('click', function () { state.manual = null; changed(); });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="rate"]'), function (r) {
+    r.addEventListener('change', function () { state.rate = Number(r.value); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="colour"]'), function (r) {
+    r.addEventListener('change', function () { state.colour = r.value; changed(); });
+  });
+  $('copy').addEventListener('click', function () {
+    var box = $('setup');
+    function done(ok) { $('copied').textContent = ok ? 'Copied.' : 'Select the text and copy it.'; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { box.select(); done(false); });
+    } else {
+      box.select();
+      done(false);
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'button' || e.metaKey || e.ctrlKey || e.altKey) { return; }
+    if (e.key === ' ') {
+      e.preventDefault();
+      state.playing = !state.playing;
+      if (state.playing) { state.manual = null; }
+      changed();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      state.playing = false; state.manual = null;
+      state.position = wrap(state.position + (e.key === 'ArrowRight' ? 1 : -1) / 48);
+      changed();
+    }
+  });
+
+  // ---- Showing the state ----
+
+  function setupText() {
+    var setup = {
+      algorithm: state.algorithm,
+      style: state.style,
+      colour: state.colour,
+      bend: Math.round(state.bend * 100) / 100,
+      fullestBendAtKmh: state.topKmh,
+      maxForwardLeanDeg: state.maxLean,
+      gradientPercent: state.gradient,
+      defaultStridePosition: Math.round(state.defaultPosition * 1000) / 1000,
+      proportions: state.proportions,
+      segmentLengths: copyRatios(state.ratios)
+    };
+    if (state.manual) {
+      var m = state.manual;
+      var r = function (x) { return Math.round(x * 10) / 10; };
+      setup.poseSetByHand = {
+        ankle: m.ankle.map(r), knee: m.knee.map(r), hip: m.hip.map(r), neck: r(m.neck),
+        shoulder: m.shoulder.map(r), elbow: m.elbow.map(r), lean: r(m.lean),
+        lift: Math.round(m.lift * 1000) / 1000
+      };
+    }
+    return JSON.stringify(setup, null, 2);
+  }
+
+  // Draws everything that follows the stride position.
+  function drawMoving() {
+    drawStage();
+    views.forEach(draw);
+    position.value = state.position;
+    $('positionOut').textContent = percent(state.position);
+    var pose = state.manual || poseOf({});
+    jointInputs.forEach(function (ji) {
+      var v = ji.side == null ? pose[ji.joint.key] : pose[ji.joint.key][ji.side];
+      ji.input.value = v;
+      ji.out.textContent = ji.joint.places ? v.toFixed(ji.joint.places) : Math.round(v) + '°';
+    });
+    var nearest = Math.round(state.position * STRIP) % STRIP;
+    stripCells.forEach(function (c, i) { c.cell.classList.toggle('chosen', i === nearest); });
+  }
+
+  // Shows a change of the setup or of a control, and keeps the choice unless told not to (a frame of the cycle).
+  function changed(notKept) {
+    document.body.setAttribute('data-colour', state.colour);
+    cards.forEach(function (c) {
+      var on = state[c.key] === c.id;
+      c.input.checked = on;
+      c.label.classList.toggle('chosen', on);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="colour"]'), function (r) {
+      r.checked = r.value === state.colour;
+    });
+    $('play').setAttribute('aria-pressed', String(state.playing));
+    $('cycle').setAttribute('aria-pressed', String(state.cycling));
+    $('pause').setAttribute('aria-pressed', String(!state.playing && !state.manual &&
+      Math.abs(state.position - state.defaultPosition) > 0.0005));
+    $('manual').hidden = !state.manual;
+
+    speed.value = state.kmh;
+    bend.value = state.bend;
+    top.value = state.topKmh;
+    var drawn = F.effectiveSpeed(state.kmh, state.topKmh);
+    $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + ' km/h';
+    $('readout').innerHTML = '';
+    $('readout').appendChild(document.createTextNode(pace(state.kmh)));
+    $('readout').appendChild(el('span', null, state.kmh < 0.5 ? '' :
+      F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + ' km/h · ' +
+      Math.round(F.stepsPerMinute(state.kmh)) + ' steps a minute' +
+      (drawn - state.kmh > 0.05 ? ' · drawn as ' + drawn.toFixed(1) + ' km/h' : '')));
+    $('bendOut').textContent = percent(state.bend);
+    $('lean').value = state.maxLean;
+    $('gradient').value = state.gradient;
+    $('gradientOut').textContent = state.gradient === 0 ? 'Level' :
+      (state.gradient > 0 ? '+' : '\u2212') + Math.abs(state.gradient) + '% ' + (state.gradient > 0 ? 'uphill' : 'downhill');
+    $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
+    $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + ' km/h';
+    $('defaultOut').textContent = percent(state.defaultPosition);
+    paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });
+
+    var body = F.bodyFrom(state.ratios);
+    var shares = { head: 2 * body.headR, neck: body.neck, upperArm: body.upperArm, forearm: body.forearm,
+      trunk: body.trunk, thigh: body.thigh, shank: body.shank, foot: body.foot };
+    ratioInputs.forEach(function (ri) {
+      ri.input.value = state.ratios[ri.ratio.key];
+      ri.out.textContent = (shares[ri.ratio.key] * 100).toFixed(1) + '%';
+    });
+    $('ratioSummary').textContent = 'The figure is ' + (1 / shares.head).toFixed(1) + ' heads tall; its legs are ' +
+      Math.round((body.thigh + body.shank) * 100) + '% of its height and its arms reach ' +
+      Math.round((body.upperArm + body.forearm) * 100) + '%.';
+
+    var best = 0;
+    ladderCells.forEach(function (c, i) {
+      if (Math.abs(c.kmh - state.kmh) < Math.abs(ladderCells[best].kmh - state.kmh)) { best = i; }
+    });
+    ladderCells.forEach(function (c, i) { c.cell.classList.toggle('chosen', i === best); });
+
+    if (notKept) { drawMoving(); return; }
+    $('setup').value = setupText();
+    $('copied').textContent = '';
+    try {
+      var keep = {};
+      KEPT.forEach(function (k) { keep[k] = state[k]; });
+      window.localStorage.setItem(STORE, JSON.stringify(keep));
+    } catch (e) { /* nothing kept */ }
+    drawMoving();
+  }
+
+  var last = null;
+  function frame(now) {
+    if (state.playing && last != null) {
+      var dt = Math.min(0.1, (now - last) / 1000);
+      state.position = wrap(state.position + dt * F.stridesPerSecond(state.kmh) * state.rate);
+      if (state.cycling) {
+        state.cycleSteps += dt * F.stepsPerMinute(state.kmh) / 60 * state.rate;
+        state.kmh = Math.round(cycleSpeed(state.cycleSteps) * 100) / 100;
+        changed(true);
+      } else {
+        drawMoving();
+      }
+    }
+    last = now;
+    window.requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', drawStage);
+  changed();
+  window.requestAnimationFrame(frame);
+})();
