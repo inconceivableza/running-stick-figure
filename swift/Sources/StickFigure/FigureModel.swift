@@ -1,0 +1,158 @@
+import Foundation
+
+/// The gradient of the fullest uphill or downhill change of gait.
+public let steepest = 0.2
+
+/// bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
+/// forward lean at the fullest bend on level ground (nil: the algorithm's own).
+public struct Tuning: Equatable {
+    public var bend: Double
+    public var fullestBendKmh: Double
+    public var maxLeanDeg: Double?
+
+    public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil) {
+        self.bend = bend
+        self.fullestBendKmh = fullestBendKmh
+        self.maxLeanDeg = maxLeanDeg
+    }
+}
+
+/// A figure with its algorithm, proportions and tuning. pose() gives the joint angles (level 1) for a speed,
+/// stride position and gradient; points() turns a pose into the figure's points. Both are pure: an animation
+/// calls them for each frame with the stride position of a StrideClock.
+public struct FigureModel {
+    public let algorithm: Algorithm
+    public let proportions: Proportions
+    public let tuning: Tuning
+    public let body: Body
+
+    public init(algorithm: Algorithm = .curves, proportions: Proportions = .standard, tuning: Tuning = Tuning()) {
+        self.algorithm = algorithm
+        self.proportions = proportions
+        self.tuning = tuning
+        self.body = Body(proportions: proportions)
+    }
+
+    /// The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient (rise
+    /// over run, uphill positive).
+    public func pose(speedKmh: Double, stridePosition: Double, gradient: Double = 0) -> Pose {
+        let t = tuning
+        let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh)
+        let position = wrap(stridePosition)
+        var pose = Algorithms.pose(algorithm, drawnKmh, position, body)
+        let g = t.bend
+        if g != 1 {
+            pose.lean *= g
+            pose.neck *= g
+            pose.shoulder = pose.shoulder.map { $0 * g }
+            pose.elbow = pose.elbow.map { $0 * g }
+            pose.hip = pose.hip.map { $0 * g }
+            pose.knee = pose.knee.map { $0 * g }
+            pose.ankle = pose.ankle.map { $0 * g }
+        }
+        if let maxLean = t.maxLeanDeg {
+            let top = Algorithms.pose(algorithm, topKmh, 0, body).lean * g
+            Self.changeLean(&pose, (top > 0.01 ? pose.lean * maxLean / top : 0) - pose.lean)
+        }
+        Self.onSlope(&pose, gradient, drawnKmh)
+        if algorithm == .flatCurves { Self.holdFlat(&pose, drawnKmh, position, gradient) }
+        Self.landingFlat(&pose, body, gradient)
+        return pose
+    }
+
+    /// The figure's points for a pose: one from pose(), or one set by hand.
+    public func points(_ pose: Pose, gradient: Double = 0) -> FigurePoints {
+        skeleton(pose, body: body, gradient: gradient)
+    }
+
+    public func pointsAt(speedKmh: Double, stridePosition: Double, gradient: Double = 0) -> FigurePoints {
+        points(pose(speedKmh: speedKmh, stridePosition: stridePosition, gradient: gradient), gradient: gradient)
+    }
+
+    /// Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before.
+    private static func changeLean(_ pose: inout Pose, _ change: Double) {
+        pose.lean += change
+        pose.neck -= 0.5 * change
+        pose.hip = [pose.hip[0] + change, pose.hip[1] + change]
+    }
+
+    /// The stride on a slope: the legs turn half way to it, each foot keeps its level-ground angle to the
+    /// ground; uphill the trunk leans in and the knees drive higher, downhill the trunk is more upright.
+    private static func onSlope(_ pose: inout Pose, _ gradient: Double, _ speedKmh: Double) {
+        if gradient == 0 { return }
+        let slope = atan(gradient) / deg
+        let move = Stride.movingShare(speedKmh / 3.6)
+        let up = clamp(gradient / steepest, 0, 1) * move, down = clamp(-gradient / steepest, 0, 1) * move
+        let turned = 0.5 * move * slope
+        changeLean(&pose, 9 * up - 6 * down)
+        for i in 0..<2 {
+            var thigh = pose.hip[i] - pose.lean
+            let foot = thigh - pose.knee[i] + pose.ankle[i] + slope
+            thigh += turned
+            if thigh > 0 { thigh *= 1 + 0.3 * up + 0.1 * down }
+            pose.hip[i] = thigh + pose.lean
+            pose.knee[i] = pose.knee[i] * (1 + 0.2 * up) + 8 * down
+            pose.ankle[i] = foot - (thigh - pose.knee[i])
+        }
+    }
+
+    private struct TouchdownKey: Hashable {
+        let speed: Int, gradient: Int
+    }
+
+    private static let touchdownLock = NSLock()
+    nonisolated(unsafe) private static var touchdowns: [TouchdownKey: Double] = [:]
+
+    private static func jsRound(_ x: Double) -> Int { Int(floor(x + 0.5)) }
+
+    /// Where in its stride the near foot of the Gait curves first touches the ground.
+    private static func curvesTouchdown(_ speedKmh: Double, _ gradient: Double) -> Double {
+        let key = TouchdownKey(speed: jsRound(speedKmh * 20), gradient: jsRound(gradient * 1000))
+        touchdownLock.lock()
+        let known = touchdowns[key]
+        touchdownLock.unlock()
+        if let known { return known }
+        var found = 0.0
+        for k in 0..<90 {
+            let p = -0.15 + Double(k) * 0.005
+            var pose = Algorithms.curvePose(speedKmh, wrap(p))
+            onSlope(&pose, gradient, speedKmh)
+            let leg = skeleton(pose, body: .standard, gradient: gradient).legs[0]
+            if min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003 {
+                found = p
+                break
+            }
+        }
+        touchdownLock.lock()
+        touchdowns[key] = found
+        touchdownLock.unlock()
+        return found
+    }
+
+    /// Each foot held flat on the ground from its touchdown for half as long as Foot path's lies flat.
+    private static func holdFlat(_ pose: inout Pose, _ speedKmh: Double, _ position: Double, _ gradient: Double) {
+        let v = speedKmh / 3.6, move = Stride.movingShare(v)
+        if move <= 0 { return }
+        let hold = 0.5 * Algorithms.footPathFlatShare(v), touch = curvesTouchdown(speedKmh, gradient)
+        let slope = atan(gradient) / deg
+        for i in 0..<2 {
+            var p = wrap(position + 0.5 * Double(i))
+            if p > 0.75 { p -= 1 }
+            let w = move * smoothstep(touch - 0.05, touch, p) * (1 - smoothstep(touch + hold, touch + hold + 0.05, p))
+            let flat = slope + pose.knee[i] - (pose.hip[i] - pose.lean)
+            pose.ankle[i] = lerp(pose.ankle[i], flat, w)
+        }
+    }
+
+    /// As a heel nears the ground, toes raised to the slope are brought down to it.
+    private static func landingFlat(_ pose: inout Pose, _ body: Body, _ gradient: Double) {
+        let points = skeleton(pose, body: body, gradient: gradient)
+        let slope = atan(gradient) / deg
+        for i in 0..<2 {
+            let leg = points.legs[i]
+            let pitch = atan2(leg.toe.y - leg.ankle.y, leg.toe.x - leg.ankle.x) / deg - slope
+            let heel = leg.ankle.y - gradient * leg.ankle.x
+            if pitch > 0 { pose.ankle[i] -= pitch * (1 - smoothstep(0.01, 0.06, heel)) }
+        }
+    }
+}

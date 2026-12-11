@@ -1,0 +1,150 @@
+"""A figure's setup (algorithm, proportions, tuning) and the pose it takes at a speed, stride position and
+gradient."""
+
+import math
+from dataclasses import dataclass, replace
+from typing import Optional
+
+from .algorithms import algorithm_pose, curve_pose, foot_path_flat_share
+from .mathutil import DEG, clamp, lerp, smoothstep, wrap
+from .proportions import DEFAULT_BODY, STANDARD_PROPORTIONS, body_from_proportions
+from .skeleton import skeleton
+from .stride import TOP_KMH, effective_speed, moving_share
+
+STEEPEST = 0.2
+"""The gradient of the fullest uphill or downhill change of gait."""
+
+
+@dataclass(frozen=True)
+class Tuning:
+    """bend scales every joint's angle. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
+    trunk's lean at the fullest bend on level ground (None: the algorithm's own)."""
+    bend: float = 1.0
+    fullest_bend_kmh: float = TOP_KMH
+    max_lean_deg: Optional[float] = None
+
+
+DEFAULT_TUNING = Tuning()
+
+
+class FigureModel:
+    """A figure with its algorithm, proportions and tuning. pose() gives the joint angles (level 1) for a
+    speed, stride position and gradient; points() turns a pose into the figure's points. Both are pure: an
+    animation calls them for each frame with the stride position of a StrideClock."""
+
+    def __init__(self, algorithm='curves', proportions=STANDARD_PROPORTIONS, tuning=DEFAULT_TUNING):
+        self.algorithm = algorithm
+        self.proportions = proportions
+        self.tuning = tuning
+        self.body = body_from_proportions(proportions)
+
+    def with_tuning(self, **changes):
+        return FigureModel(self.algorithm, self.proportions, replace(self.tuning, **changes))
+
+    def pose(self, speed_kmh, stride_position, gradient=0.0):
+        t = self.tuning
+        drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh)
+        position = wrap(stride_position)
+        pose = algorithm_pose(self.algorithm, drawn_kmh, position, self.body)
+        g = t.bend
+        if g != 1:
+            pose.lean *= g
+            pose.neck *= g
+            for key in ('shoulder', 'elbow', 'hip', 'knee', 'ankle'):
+                pair = getattr(pose, key)
+                setattr(pose, key, [pair[0] * g, pair[1] * g])
+        if t.max_lean_deg is not None:
+            top = algorithm_pose(self.algorithm, TOP_KMH, 0, self.body).lean * g
+            _change_lean(pose, (pose.lean * t.max_lean_deg / top if top > 0.01 else 0) - pose.lean)
+        _on_slope(pose, gradient, drawn_kmh)
+        if self.algorithm == 'flatcurves':
+            _hold_flat(pose, drawn_kmh, position, gradient)
+        return _landing_flat(pose, self.body, gradient)
+
+    def points(self, pose, gradient=0.0):
+        return skeleton(pose, self.body, gradient)
+
+    def points_at(self, speed_kmh, stride_position, gradient=0.0):
+        return self.points(self.pose(speed_kmh, stride_position, gradient), gradient)
+
+
+def _change_lean(pose, change):
+    """Changes a pose's lean, keeping the legs' angle to the ground and the head as upright as before."""
+    pose.lean += change
+    pose.neck -= 0.5 * change
+    pose.hip = [pose.hip[0] + change, pose.hip[1] + change]
+
+
+def _on_slope(pose, gradient, speed_kmh):
+    """The stride on a slope: the legs turn half way to it, each foot keeps its level-ground angle to the
+    ground; uphill the trunk leans in and the knees drive higher, downhill the trunk is more upright."""
+    if not gradient:
+        return pose
+    slope = math.atan(gradient) / DEG
+    move = moving_share(speed_kmh / 3.6)
+    up = clamp(gradient / STEEPEST, 0, 1) * move
+    down = clamp(-gradient / STEEPEST, 0, 1) * move
+    turned = 0.5 * move * slope
+    _change_lean(pose, 9 * up - 6 * down)
+    for i in range(2):
+        thigh = pose.hip[i] - pose.lean
+        foot = thigh - pose.knee[i] + pose.ankle[i] + slope
+        thigh += turned
+        if thigh > 0:
+            thigh *= 1 + 0.3 * up + 0.1 * down
+        pose.hip[i] = thigh + pose.lean
+        pose.knee[i] = pose.knee[i] * (1 + 0.2 * up) + 8 * down
+        pose.ankle[i] = foot - (thigh - pose.knee[i])
+    return pose
+
+
+_touchdowns = {}
+
+
+def _curves_touchdown(speed_kmh, gradient):
+    """Where in its stride the near foot of the Gait curves first touches the ground."""
+    key = (round(speed_kmh * 20), round(gradient * 1000))
+    if key in _touchdowns:
+        return _touchdowns[key]
+    found = 0.0
+    for k in range(90):
+        p = -0.15 + k * 0.005
+        pose = _on_slope(curve_pose(speed_kmh, wrap(p)), gradient, speed_kmh)
+        leg = skeleton(pose, DEFAULT_BODY, gradient).legs[0]
+        if min(leg.ankle.y - gradient * leg.ankle.x, leg.toe.y - gradient * leg.toe.x) < 0.003:
+            found = p
+            break
+    _touchdowns[key] = found
+    return found
+
+
+def _hold_flat(pose, speed_kmh, position, gradient):
+    """Each foot held flat on the ground from its touchdown for half as long as Foot path's lies flat."""
+    v = speed_kmh / 3.6
+    move = moving_share(v)
+    if move <= 0:
+        return pose
+    hold = 0.5 * foot_path_flat_share(v)
+    touch = _curves_touchdown(speed_kmh, gradient)
+    slope = math.atan(gradient) / DEG
+    for i in range(2):
+        p = wrap(position + 0.5 * i)
+        if p > 0.75:
+            p -= 1
+        w = move * smoothstep(touch - 0.05, touch, p) * (1 - smoothstep(touch + hold, touch + hold + 0.05, p))
+        flat = slope + pose.knee[i] - (pose.hip[i] - pose.lean)
+        pose.ankle[i] = lerp(pose.ankle[i], flat, w)
+    return pose
+
+
+def _landing_flat(pose, body, gradient):
+    """As a heel nears the ground, toes raised to the slope are brought down to it."""
+    points = skeleton(pose, body, gradient)
+    slope = math.atan(gradient) / DEG
+    for i in range(2):
+        leg = points.legs[i]
+        pitch = math.atan2(leg.toe.y - leg.ankle.y, leg.toe.x - leg.ankle.x) / DEG - slope
+        heel = leg.ankle.y - gradient * leg.ankle.x
+        if pitch > 0:
+            pose.ankle[i] -= pitch * (1 - smoothstep(0.01, 0.06, heel))
+    return pose

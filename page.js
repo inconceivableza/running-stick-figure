@@ -1,4 +1,5 @@
-/* The controls of the stick figure page: everything drawn comes from StickFigure (figure.js). */
+/* The controls of the stick figure page: everything drawn comes from the StickFigure library
+ * (typescript/dist/stickfigure.js, built from typescript/src). */
 (function () {
   'use strict';
 
@@ -24,16 +25,6 @@
   var CYCLE_STEPS = 4;      // steps taken going from one pace of the ladder to the next
   var CYCLE_LEGS = 2 * (LADDER.length - 1);
   var STRIP = 12;
-  var JOINTS = [
-    { key: 'ankle', name: 'Ankle', min: -50, max: 45, pair: true },
-    { key: 'knee', name: 'Knee', min: 0, max: 150, pair: true },
-    { key: 'hip', name: 'Hip', min: -45, max: 110, pair: true },
-    { key: 'neck', name: 'Neck', min: -30, max: 30 },
-    { key: 'shoulder', name: 'Shoulder', min: -90, max: 90, pair: true },
-    { key: 'elbow', name: 'Elbow', min: 0, max: 150, pair: true },
-    { key: 'lean', name: 'Lean', min: -10, max: 30 },
-    { key: 'lift', name: 'Lift', min: 0, max: 0.15, step: 0.002, places: 3 }
-  ];
 
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
@@ -41,15 +32,15 @@
     bend: 1.4, topKmh: 12, defaultPosition: 0.44,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
-    proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).ratios), maxLean: 20.5, gradient: 0,
+    proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).proportions), maxLean: 20.5, gradient: 0,
     manual: null            // a pose set by hand on the joint sliders, or null
   };
 
   try {
     var saved = JSON.parse(window.localStorage.getItem(STORE) || '{}');
     KEPT.forEach(function (k) { if (saved[k] != null && typeof saved[k] === typeof state[k]) { state[k] = saved[k]; } });
-    if (!F.RATIO_KEYS.every(function (k) { return typeof state.ratios[k] === 'number'; })) {
-      state.ratios = copyRatios(presetOf(DEFAULTS.proportions).ratios);
+    if (!F.PROPORTION_KEYS.every(function (k) { return typeof state.ratios[k] === 'number'; })) {
+      state.ratios = copyRatios(presetOf(DEFAULTS.proportions).proportions);
       state.proportions = DEFAULTS.proportions;
     }
     if (state.proportions !== 'custom' && !presetOf(state.proportions)) { state.proportions = matchingPreset(state.ratios); }
@@ -60,18 +51,17 @@
 
   function copyRatios(r) {
     var out = {};
-    F.RATIO_KEYS.forEach(function (k) { out[k] = r[k]; });
+    F.PROPORTION_KEYS.forEach(function (k) { out[k] = r[k]; });
     return out;
   }
   function presetOf(id) {
-    for (var i = 0; i < F.PROPORTIONS.length; i++) { if (F.PROPORTIONS[i].id === id) { return F.PROPORTIONS[i]; } }
-    return null;
+    return F.proportionPreset(id) || null;
   }
   // The preset the sliders' lengths are, or custom.
   function matchingPreset(r) {
-    for (var i = 0; i < F.PROPORTIONS.length; i++) {
-      var pr = F.PROPORTIONS[i].ratios;
-      if (F.RATIO_KEYS.every(function (k) { return Math.abs(pr[k] - r[k]) < 1e-9; })) { return F.PROPORTIONS[i].id; }
+    for (var i = 0; i < F.PROPORTION_PRESETS.length; i++) {
+      var pr = F.PROPORTION_PRESETS[i].proportions;
+      if (F.PROPORTION_KEYS.every(function (k) { return Math.abs(pr[k] - r[k]) < 1e-9; })) { return F.PROPORTION_PRESETS[i].id; }
     }
     return 'custom';
   }
@@ -102,9 +92,9 @@
   }
   function figureSvg(px) {
     var s = document.createElementNS(SVG, 'svg');
-    s.setAttribute('viewBox', F.viewBox());
-    s.setAttribute('width', (px * F.VIEW.w).toFixed(2));
-    s.setAttribute('height', (px * F.VIEW.h).toFixed(2));
+    s.setAttribute('viewBox', F.viewBoxAttribute());
+    s.setAttribute('width', (px * F.VIEW_BOX.width).toFixed(2));
+    s.setAttribute('height', (px * F.VIEW_BOX.height).toFixed(2));
     s.setAttribute('aria-hidden', 'true');
     return s;
   }
@@ -119,19 +109,29 @@
   // ---- What each small figure shows ----
 
   var views = [];           // { svg, px, algorithm?, style?, proportions?, kmh?, position?, byHand? }
-  function bodyOf(view) {
+  // The figure a view shows: the setup, with the view's own algorithm or proportions if it has them.
+  function modelOf(view) {
     var preset = view.proportions && presetOf(view.proportions);
-    return F.bodyFrom(preset ? preset.ratios : state.ratios);
+    return new F.FigureModel({
+      algorithm: view.algorithm || state.algorithm,
+      proportions: preset ? preset.proportions : state.ratios,
+      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean }
+    });
   }
-  function poseOf(view) {
+  function poseOf(view, model) {
     if (state.manual && view.byHand) { return state.manual; }
-    return F.poseFor(view.algorithm || state.algorithm,
-      view.kmh == null ? state.kmh : view.kmh,
-      view.position == null ? state.position : view.position,
-      { bend: state.bend, topKmh: state.topKmh, body: bodyOf(view), maxLean: state.maxLean, gradient: state.gradient / 100 });
+    return (model || modelOf(view)).pose(view.kmh == null ? state.kmh : view.kmh,
+      view.position == null ? state.position : view.position, state.gradient / 100);
+  }
+  function pointsOf(view) {
+    var model = modelOf(view);
+    return model.points(poseOf(view, model), state.gradient / 100);
+  }
+  function markup(points, styleId, px) {
+    return F.figureSvgMarkup(F.drawFigure(points, F.styleById(styleId), px));
   }
   function draw(view) {
-    view.svg.innerHTML = F.markup(F.skeleton(poseOf(view), bodyOf(view), state.gradient / 100), view.style || state.style, view.px);
+    view.svg.innerHTML = markup(pointsOf(view), view.style || state.style, view.px);
   }
   function addView(svg, px, extra) {
     var v = { svg: svg, px: px };
@@ -147,7 +147,6 @@
 
   function drawStage() {
     var px = (stage.clientWidth || 400) / STAGE.w;
-    var pose = state.manual || poseOf({});
     var len = F.strideLength(state.kmh);
     var gap = len > 0.01 ? len / Math.max(1, Math.round(len / 0.25)) : 0.25;
     var g = state.gradient / 100, across = 1 / Math.sqrt(1 + g * g);   // along the slope to across the page
@@ -160,7 +159,7 @@
       marks += 'M' + at(x) + 'v0.035';
     }
     stage.innerHTML = '<path class="ground" fill="none" stroke-width="0.006" d="' + marks + '"/>' +
-      F.markup(F.skeleton(pose, bodyOf({}), g), state.style, px);
+      markup(state.manual ? modelOf({}).points(state.manual, g) : pointsOf({}), state.style, px);
   }
 
   // ---- Radio cards ----
@@ -181,7 +180,7 @@
       container.appendChild(label);
       input.addEventListener('change', function () {
         state[key] = item.id;
-        if (item.ratios) { state.ratios = copyRatios(item.ratios); }
+        if (item.proportions) { state.ratios = copyRatios(item.proportions); }
         changed();
       });
       var extra = { byHand: key !== 'algorithm' };
@@ -192,7 +191,7 @@
   }
   buildCards($('algorithms'), F.ALGORITHMS, 'algorithm');
   buildCards($('styles'), F.STYLES, 'style');
-  buildCards($('proportions'), F.PROPORTIONS.concat([CUSTOM]), 'proportions');
+  buildCards($('proportions'), F.PROPORTION_PRESETS.concat([CUSTOM]), 'proportions');
 
   // ---- Segment lengths ----
 
@@ -224,7 +223,7 @@
     TEXT_SIZES.forEach(function (size) {
       var row = el('div', 'sample fig');
       row.style.fontSize = size + 'px';
-      var px = 1.25 * size / F.VIEW.h;
+      var px = 1.25 * size / F.VIEW_BOX.height;
       var svg = figureSvg(px);
       row.appendChild(svg);
       var p = el('span', 'pace');
@@ -294,23 +293,23 @@
     box.appendChild(el('span', 'head', ''));
     box.appendChild(el('span', 'head', 'Near side'));
     box.appendChild(el('span', 'head', 'Far side'));
-    JOINTS.forEach(function (j) {
+    F.JOINTS.forEach(function (j) {
       box.appendChild(el('span', 'name', j.name));
       [0, 1].forEach(function (side) {
         var cell = el('span', 'cellj');
-        if (!j.pair && side === 1) { box.appendChild(cell); return; }
+        if (!j.sided && side === 1) { box.appendChild(cell); return; }
         var input = el('input'), out = el('output');
-        input.type = 'range'; input.min = j.min; input.max = j.max; input.step = j.step || 1;
-        input.setAttribute('aria-label', j.name + (j.pair ? (side ? ', far side' : ', near side') : ''));
+        input.type = 'range'; input.min = j.min; input.max = j.max; input.step = j.unit === 'heights' ? 0.002 : 1;
+        input.setAttribute('aria-label', j.name + (j.sided ? (side ? ', far side' : ', near side') : ''));
         input.addEventListener('input', function () {
-          if (!state.manual) { state.manual = JSON.parse(JSON.stringify(poseOf({}))); }
+          if (!state.manual) { state.manual = F.copyPose(poseOf({})); }
           state.playing = false;
-          if (j.pair) { state.manual[j.key][side] = Number(input.value); } else { state.manual[j.key] = Number(input.value); }
+          if (j.sided) { state.manual[j.key][side] = Number(input.value); } else { state.manual[j.key] = Number(input.value); }
           changed();
         });
         cell.appendChild(input); cell.appendChild(out);
         box.appendChild(cell);
-        jointInputs.push({ joint: j, side: j.pair ? side : null, input: input, out: out });
+        jointInputs.push({ joint: j, side: j.sided ? side : null, input: input, out: out });
       });
     });
   })();
@@ -381,7 +380,7 @@
 
   // ---- Saving a file ----
 
-  var E = window.StickFigureExport;
+  var E = window.StickFigureFiles;
   var SAVE_FRAMES = 24;
 
   function chosen(name) {
@@ -393,12 +392,14 @@
     var light = background === 'light';
     var text = light ? '#2B2118' : '#E8DCC8', amber = '#DE9121';
     var c = state.colour === 'amber' ? { main: amber, accent: text } : { main: text, accent: amber };
-    if (background) { c.background = light ? '#FAF8F4' : '#0A0A0A'; }
+    c.outline = '#000';
+    c.background = background ? (light ? '#FAF8F4' : '#0A0A0A') : null;
     return c;
   }
   function pointsAt(positionInStride, byHand) {
     var view = { position: positionInStride, byHand: byHand };
-    return F.skeleton(poseOf(view), bodyOf(view), state.gradient / 100);
+    if (state.manual && byHand) { return modelOf(view).points(state.manual, state.gradient / 100); }
+    return pointsOf(view);
   }
   function saveName(ext) {
     var speedPart = state.kmh < 0.5 ? 'standing' : state.kmh.toFixed(1).replace('.', '_') + 'kmh';
@@ -407,11 +408,11 @@
 
   $('saveGo').addEventListener('click', function () {
     var format = chosen('saveFormat');
+    var style = F.styleById(state.style);
     var options = {
       heightPx: Number($('saveHeight').value),
       colours: saveColours(chosen('saveBackground')),
-      gradient: state.gradient / 100,
-      groundLine: $('saveGround').checked
+      groundGradient: $('saveGround').checked ? state.gradient / 100 : null
     };
     var status = $('saveStatus');
     status.textContent = 'Saving...';
@@ -423,20 +424,20 @@
     var done = function () { status.textContent = 'Saved.'; };
     var failed = function (e) { status.textContent = 'Not saved: ' + e.message; };
     if (format === 'svg') {
-      E.download(E.stillSvg(pointsAt(state.position, true), state.style, options), 'image/svg+xml', saveName('svg'));
+      E.download(F.figureSvg(pointsAt(state.position, true), style, options), 'image/svg+xml', saveName('svg'));
       done();
     } else if (format === 'png') {
-      E.pngFromSvg(E.stillSvg(pointsAt(state.position, true), state.style, options)).then(function (png) {
+      E.pngFromSvg(F.figureSvg(pointsAt(state.position, true), style, options)).then(function (png) {
         E.download(png, 'image/png', saveName('png'));
         done();
       }, failed);
     } else if (format === 'anim-svg') {
-      E.download(E.animatedSvg(frames, state.style, options, durationS), 'image/svg+xml', saveName('svg'));
+      E.download(F.animatedFigureSvg(frames, style, durationS, options), 'image/svg+xml', saveName('svg'));
       done();
     } else {
-      Promise.all(frames.map(function (points) { return E.pngFromSvg(E.stillSvg(points, state.style, options)); }))
+      Promise.all(frames.map(function (points) { return E.pngFromSvg(F.figureSvg(points, style, options)); }))
         .then(function (pngs) {
-          E.download(E.apng(pngs, 1000 * durationS / SAVE_FRAMES), 'image/apng', saveName('png'));
+          E.download(F.assembleApng(pngs, 1000 * durationS / SAVE_FRAMES), 'image/apng', saveName('png'));
           done();
         }, failed);
     }
@@ -479,7 +480,7 @@
     jointInputs.forEach(function (ji) {
       var v = ji.side == null ? pose[ji.joint.key] : pose[ji.joint.key][ji.side];
       ji.input.value = v;
-      ji.out.textContent = ji.joint.places ? v.toFixed(ji.joint.places) : Math.round(v) + '°';
+      ji.out.textContent = ji.joint.unit === 'heights' ? v.toFixed(3) : Math.round(v) + '°';
     });
     var nearest = Math.round(state.position * STRIP) % STRIP;
     stripCells.forEach(function (c, i) { c.cell.classList.toggle('chosen', i === nearest); });
@@ -523,8 +524,8 @@
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });
 
-    var body = F.bodyFrom(state.ratios);
-    var shares = { head: 2 * body.headR, neck: body.neck, upperArm: body.upperArm, forearm: body.forearm,
+    var body = F.bodyFromProportions(state.ratios);
+    var shares = { head: 2 * body.headRadius, neck: body.neck, upperArm: body.upperArm, forearm: body.forearm,
       trunk: body.trunk, thigh: body.thigh, shank: body.shank, foot: body.foot };
     ratioInputs.forEach(function (ri) {
       ri.input.value = state.ratios[ri.ratio.key];

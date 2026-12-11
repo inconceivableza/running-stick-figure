@@ -2,7 +2,9 @@
 
 A side-on stick figure for LivePace that shows a pace. It is drawn from the bend of its joints, and it can be animated through a stride so that it is seen to run. This folder is a working mockup: a web page to choose how the figure moves and how it is drawn, at the size of the app's text and larger, and to save the figure as an image.
 
-Open `index.html` in a browser straight from this folder. It needs no server, no build and nothing from the network.
+Open `index.html` in a browser straight from this folder. It needs no server and nothing from the network. The page draws with the TypeScript library's built bundle, `typescript/dist/stickfigure.js`; after a change to the library, `typescript/build.sh` builds it again.
+
+The figure itself is a library in four languages, TypeScript, Kotlin, Swift and Python, with the same parts under the same names, all held to one shared case file (see "The libraries").
 
 ## What the page shows
 
@@ -62,13 +64,13 @@ After the algorithm, the same steps apply to every pose: bend, forward lean, the
 
 ### Drawing
 
-`skeleton(pose, body, gradient)` turns a pose into points: hip, shoulder, the head's direction, and for each side the knee, ankle, toe, elbow and hand. Lengths are in standing heights, with the hip above x = 0. The figure is raised so that its lowest point lies on the ground line, y = gradient times x (or `lift` above it).
+`skeleton(pose, body, gradient)` (or `FigureModel.points`) turns a pose into points: hip, shoulder, neck top, head centre and radius, and for each side the knee, ankle, toe, elbow and hand. Lengths are in standing heights, x forward and y up, with the hip above x = 0. The figure is raised so that its lowest point lies on the ground line, y = gradient times x (or `lift` above it).
 
-`markup(points, style, px)` draws the points as SVG for a `viewBox` of `viewBox()`. The figure takes its colour from the element's `currentColor` and its second colour from the CSS variable `--fig-accent`. `px` is the pixels per standing height: no stroke is drawn thinner than 1.3 pixels, so the figure stays whole at text size.
+`drawFigure(points, style, pxPerHeight)` turns the points into what a display draws: strokes (polylines with round caps and joins) and circles, in view units with y down, each with a layer (far, body, near) and an ink (main, accent, outline). The far layer is drawn first at the style's far opacity. `pxPerHeight` is the pixels per standing height: no stroke is drawn thinner than 1.3 pixels, so the figure stays whole at text size. `VIEW_BOX` is the box the figure fits in.
 
 The styles: Line, Line with depth (the far limbs fainter), Fine line (a thinner stroke, open head), Pictogram (Line with the near arm and leg outlined in black), Fine line depth, and Two colours (the near limbs in the second colour).
 
-Proportions are segment lengths on any common scale. `bodyFrom(ratios)` scales them so that head, neck, torso and legs make one standing height. The arms and feet keep the same scale but are not part of the height.
+Proportions are segment lengths on any common scale. `bodyFromProportions` scales them so that head, neck, torso and legs make one standing height. The arms and feet keep the same scale but are not part of the height.
 
 ## Saving the figure
 
@@ -80,27 +82,44 @@ The Save button opens a menu:
 - **Height**: 32 to 512 px. The width follows the figure's box.
 - **Ground line**: also draws the ground at the current gradient.
 
-A saved SVG has its colours written in, so it needs no page CSS. The animated SVG shows one frame at a time by SMIL `animate`; where SMIL does not run, it shows its first frame. Each PNG is drawn by the browser from the SVG on a canvas. The APNG is those PNG frames joined into one file in `export.js` (an `acTL` chunk, then an `fcTL` chunk and the image data for each frame), with no library.
+A saved SVG has its colours written in, so it needs no page CSS. The animated SVG shows one frame at a time by SMIL `animate`; where SMIL does not run, it shows its first frame. Each PNG is drawn by the browser from the SVG on a canvas. The APNG is those PNG frames joined into one file by the TypeScript library's `assembleApng` (an `acTL` chunk, then an `fcTL` chunk and the image data for each frame), with no other library.
 
 ## The code
 
-| File | What it holds |
+| Path | What it holds |
 |---|---|
 | `index.html` | the page's markup: the stage, the controls and the panels |
-| `figure.js` | the model, with nothing of the page in it: the algorithms, the slope, proportions, `skeleton` and `markup`, as `window.StickFigure` |
-| `export.js` | the files: still and animated SVG, PNG from SVG, and the APNG encoder, as `window.StickFigureExport` |
-| `page.js` | the controls: the page's state, drawing every view from it, playing, cycling, saving, and keeping the choices |
+| `page.js` | the controls: the page's state, drawing every view from the library, playing, cycling, saving, and keeping the choices |
+| `export.js` | the browser's part of saving: an SVG drawn to PNG bytes on a canvas, and the download |
 | `page.css` | the page's look, in the app's colours (dark ground, cream text, amber #DE9121) |
+| `typescript/` | the library in TypeScript, the reference the others are held to; `build.sh` type-checks it and builds `dist/stickfigure.js` (the page's global `StickFigure`) and `dist/stickfigure.cjs` (for Node) |
+| `kotlin/` | the library in Kotlin for Android, package `fit.livepace.stickfigure`; `test.sh` compiles it and runs its case check with the Kotlin compiler alone |
+| `swift/` | the library in Swift for iOS, a Swift package with the library `StickFigure`; `test.sh` builds it and runs its case check with `swiftc` alone |
+| `python/` | the library in Python for drawing on a server, package `stickfigure`, with SVG output; `test_cases.py` is its case check |
+| `cases/` | `make-cases.js` writes `figure-cases.json` from the TypeScript library: bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups, three gradients, six speeds, four stride positions) and the drawings in each style |
 
-`figure.js` is the part to port to the apps. Its public functions:
+## The libraries
 
-| Function | What it does |
+Each library has the same parts, named alike (Python in snake_case). Every part is pure except the animation state, so a display needs only to call them.
+
+| Part | What it is |
 |---|---|
-| `poseFor(algorithmId, kmh, position, { bend, topKmh, body, maxLean, gradient })` | the level-1 pose for a speed and stride position |
-| `skeleton(pose, body, gradient)` | the points of a pose |
-| `markup(points, styleId, px)` | the SVG of the points |
-| `bodyFrom(ratios)` | the segment lengths of a set of proportions |
-| `stridesPerSecond(kmh)`, `stepsPerMinute(kmh)`, `strideLength(kmh)` | the stride's timing and length, for animating it and moving the ground |
-| `ALGORITHMS`, `STYLES`, `PROPORTIONS` | the choices, each with an id, a name and a note |
+| `Pose` | level 1: the joint angles. `Pose.standing()` (`standingPose()` in TypeScript, `standing_pose()` in Python) is all zero. `JOINTS` lists each parameter with the range a control should offer. |
+| `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
+| `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
+| `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in TypeScript and Python) |
+| `Tuning` | `bend` (1), `fullestBendKmh` (24), and `maxLeanDeg` (none: the algorithm's own) |
+| `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
+| `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in TypeScript and Python) |
+| `StrideClock` | a stride position that `advance(seconds, speedKmh, rate)` moves on |
+| `FigureAnimation(model, speedKmh, gradient, restingPosition)` | a model with a clock and play, pause and stop: `frame(seconds)` gives the points to draw after that many seconds more; `loopFrames(count)` gives one looped stride's frames |
+| `Style`, `STYLES`, `styleById(id)` | the drawing styles |
+| `FigureDrawing` | the strokes and circles to draw (`drawFigure(points, style, px)` in TypeScript, `FigureDrawing.of` in Kotlin, `FigureDrawing(points:style:pxPerHeight:)` in Swift, `draw_figure` in Python) |
+| SVG (TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
+| APNG (TypeScript) | `assembleApng(pngs, delayMs)` |
 
-To animate a figure, advance the stride position by `stridesPerSecond(kmh)` times the time elapsed, wrapped to 0..1, and draw `markup(skeleton(poseFor(...)))` each frame. Each frame's pose is worked out afresh from the speed and stride position, with no state carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed and gradient, and caches it.
+To animate a figure on a display, make a `FigureAnimation`, call `play()`, and in the display's frame callback (`requestAnimationFrame`, a Choreographer frame or Compose's `withFrameNanos`, a `TimelineView` or `CADisplayLink`) call `frame(seconds since the last frame)`. Turn the points into a `FigureDrawing` and draw its items, scaling the view box to the view: on Android a `Canvas` with `Paint.Cap.ROUND` and `Paint.Join.ROUND` strokes and the far layer in `saveLayerAlpha`; on iOS a SwiftUI `Canvas` or Core Graphics path with round caps and the far layer in a transparency layer. A slider that drags through the stride sets `stridePosition`; `stop()` returns to the resting position. Each frame's pose is worked out afresh from the speed and stride position, with nothing carried between frames. The one exception is Curves, flat foot: it finds each foot's touchdown once for each speed and gradient, and caches it.
+
+On a server, Python's `FigureAnimation.loop_frames(24)` with `animated_figure_svg(frames, style, 1 / strides_per_second(speed), height_px)` gives an animated SVG of one stride. Its SVG is byte for byte the TypeScript library's.
+
+To check the libraries: `typescript/build.sh`, then `node cases/make-cases.js`, then `python3 -B python/test_cases.py`, `kotlin/test.sh` and `swift/test.sh`. Each compares every case within 1e-6 (Python's largest difference is about 6e-14).
