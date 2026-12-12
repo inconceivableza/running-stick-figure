@@ -9,7 +9,7 @@ from .algorithms import algorithm_pose, curve_pose, foot_path_flat_share
 from .mathutil import DEG, clamp, lerp, smoothstep, wrap
 from .proportions import DEFAULT_BODY, STANDARD_PROPORTIONS, body_from_proportions
 from .skeleton import skeleton
-from .stride import TOP_KMH, effective_speed, moving_share
+from .stride import CHANGE_KMH, TOP_KMH, effective_speed, moving_share
 
 STEEPEST = 0.2
 """The gradient of the fullest uphill or downhill change of gait."""
@@ -17,7 +17,9 @@ STEEPEST = 0.2
 
 @dataclass(frozen=True)
 class Tuning:
-    """bend scales every joint's angle. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
+    """bend scales every joint's angle. walk_run_kmh is the pace at which walking changes to running: walking
+    speeds are stretched so that it is drawn where the algorithms change from walking to running (CHANGE_KMH),
+    and the step rate changes with it. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
     trunk's lean at the fullest bend on level ground (None: the algorithm's own). foot_slide is how far a
     foot slides back on the ground before it lifts, as a share of the algorithm's own. standing_arm_bend_deg is
     how far the arms are held away from the body when standing still (0: hanging straight)."""
@@ -26,6 +28,7 @@ class Tuning:
     max_lean_deg: Optional[float] = None
     foot_slide: float = 1.0
     standing_arm_bend_deg: float = 0.0
+    walk_run_kmh: float = CHANGE_KMH
 
 
 DEFAULT_TUNING = Tuning()
@@ -47,7 +50,7 @@ class FigureModel:
 
     def pose(self, speed_kmh, stride_position, gradient=0.0):
         t = self.tuning
-        drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh)
+        drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh, t.walk_run_kmh)
         position = wrap(stride_position)
         pose = self._tuned_pose(drawn_kmh, position, t.foot_slide)
         if t.foot_slide != 1 and self.algorithm != 'footpath':

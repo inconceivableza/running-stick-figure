@@ -6,7 +6,7 @@
   var F = window.StickFigure;
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
-  var KEPT = ['algorithm', 'style', 'colour', 'bend', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
+  var KEPT = ['algorithm', 'style', 'colour', 'bend', 'walkRun', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
     'footSlide', 'customColour', 'theme', 'standingArmBend', 'undulating'];
   var THEMES = ['light', 'dark', 'system'];
   var RATIOS = [
@@ -31,7 +31,7 @@
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
     algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text', customColour: '#DE9121', theme: 'dark', standingArmBend: 10,
-    bend: 1.4, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
+    bend: 1.4, walkRun: 7.5, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
     proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).proportions), maxLean: 20.5, gradient: 0,
@@ -122,7 +122,7 @@
     return new F.FigureModel({
       algorithm: view.algorithm || state.algorithm,
       proportions: preset ? preset.proportions : state.ratios,
-      tuning: { bend: state.bend, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide,
+      tuning: { bend: state.bend, walkRunKmh: state.walkRun, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide,
         standingArmBendDeg: state.standingArmBend }
     });
   }
@@ -155,7 +155,7 @@
 
   function drawStage() {
     var px = (stage.clientWidth || 400) / STAGE.w;
-    var len = F.strideLength(state.kmh);
+    var len = F.strideLength(state.kmh, state.walkRun);
     var gap = len > 0.01 ? len / Math.max(1, Math.round(len / 0.25)) : 0.25;
     var g = state.gradient / 100, across = 1 / Math.sqrt(1 + g * g);   // along the slope to across the page
     gap *= across;
@@ -349,6 +349,7 @@
   });
   bend.addEventListener('input', function () { state.bend = Number(bend.value); changed(); });
   top.addEventListener('input', function () { state.topKmh = Number(top.value); changed(); });
+  $('walkRun').addEventListener('input', function () { state.walkRun = Number($('walkRun').value); changed(); });
   $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
   $('armBend').addEventListener('input', function () { state.standingArmBend = Number($('armBend').value); changed(); });
   $('slide').addEventListener('input', function () { state.footSlide = Number($('slide').value); changed(); });
@@ -499,7 +500,7 @@
     var frames = [], durationS = 0;
     if (format === 'anim-svg' || format === 'apng') {
       for (var i = 0; i < SAVE_FRAMES; i++) { frames.push(pointsAt(wrap(state.position + i / SAVE_FRAMES), false)); }
-      durationS = 1 / (F.stridesPerSecond(state.kmh) * state.rate);
+      durationS = 1 / (F.stridesPerSecond(state.kmh, state.walkRun) * state.rate);
     }
     var done = function () { status.textContent = 'Saved.'; };
     var failed = function (e) { status.textContent = 'Not saved: ' + e.message; };
@@ -532,7 +533,8 @@
       colour: state.colour,
       customColour: state.customColour,
       bend: Math.round(state.bend * 100) / 100,
-      fullestBendAtKmh: state.topKmh,
+      walkRunKmh: state.walkRun,
+      runSprintKmh: state.topKmh,
       maxForwardLeanDeg: state.maxLean,
       footSlide: state.footSlide,
       standingArmBendDeg: state.standingArmBend,
@@ -596,13 +598,13 @@
     speed.value = state.kmh;
     bend.value = state.bend;
     top.value = state.topKmh;
-    var drawn = F.effectiveSpeed(state.kmh, state.topKmh);
+    var drawn = F.effectiveSpeed(state.kmh, state.topKmh, state.walkRun);
     $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + 'km/h';
-    var stretched = state.kmh >= 0.5 && drawn - state.kmh > 0.05;
+    var stretched = state.kmh >= 0.5 && Math.abs(drawn - state.kmh) > 0.05;
     $('readoutPace').textContent = pace(state.kmh);
     $('readoutInfo').textContent = state.kmh < 0.5 ? '' :
       F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + 'km/h · ' +
-      Math.round(F.stepsPerMinute(state.kmh)) + ' steps/min' + (stretched ? ' ·' : '');
+      Math.round(F.stepsPerMinute(state.kmh, state.walkRun)) + ' steps/min' + (stretched ? ' ·' : '');
     $('drawn').hidden = !stretched;
     $('drawnOut').textContent = 'As ' + drawn.toFixed(1) + 'km/h';
     if (!stretched) { showTip($('drawn').querySelector('.tip-toggle'), false); }
@@ -619,6 +621,8 @@
     $('slide').value = state.footSlide;
     $('slideOut').textContent = percent(state.footSlide);
     $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + 'km/h';
+    $('walkRun').value = state.walkRun;
+    $('walkRunOut').textContent = pace(state.walkRun) + ' · ' + state.walkRun + 'km/h';
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });
 
@@ -654,10 +658,10 @@
   function frame(now) {
     if (state.playing && last != null) {
       var dt = Math.min(0.1, (now - last) / 1000);
-      state.position = wrap(state.position + dt * F.stridesPerSecond(state.kmh) * state.rate);
+      state.position = wrap(state.position + dt * F.stridesPerSecond(state.kmh, state.walkRun) * state.rate);
       if (state.undulating) { undulate(dt * state.rate); }
       if (state.cycling) {
-        state.cycleSteps += dt * F.stepsPerMinute(state.kmh) / 60 * state.rate;
+        state.cycleSteps += dt * F.stepsPerMinute(state.kmh, state.walkRun) / 60 * state.rate;
         state.kmh = Math.round(cycleSpeed(state.cycleSteps) * 100) / 100;
         changed(true);
       } else if (state.undulating) {

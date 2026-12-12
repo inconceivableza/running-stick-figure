@@ -21,7 +21,8 @@ The stage on the left shows the figure at the chosen speed and stride position, 
 - **Tuning** (each label's "i" opens a note on it):
   - **Bend** scales every joint.
   - **Forward lean** sets the torso's lean at a sprint.
-  - **Fullest bend at** sets the pace that is drawn as a sprint. When it stretches the chosen speed, the readout under the figure adds "As x km/h", the speed whose stride shape is drawn, with a note on its icon.
+  - **Walk/Run** (5 to 11 km/h, 7.5 by default) sets the pace at which the walking gait changes to the running gait. Walking speeds are stretched or squeezed so that the algorithms' change, at 7.5 km/h, comes at this pace, and the step rate changes from a walk's to a run's with it.
+  - **Run/Sprint** is the transition from running to sprinting: the pace at which the fullest bend is applied. Running speeds are stretched so that this pace is drawn as the algorithms' full sprint, at 24 km/h, and faster paces keep it. When either slider changes the speed drawn, the readout under the figure adds "As x km/h", the speed whose stride shape is drawn, with a note on its icon.
   - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
   - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the front upper arm turned a quarter of the angle forward and its elbow bent by it, and the back upper arm turned back until its elbow is two thirds as far behind the body as the front hand is in front, with the back hand in front of that elbow, half as far behind the body. It fades out as the figure starts to move.
 
@@ -36,7 +37,7 @@ The panels on the right:
 - **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
 - **Selected setup**: the choices as JSON, with a Copy button.
 
-The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flatter; Fine line depth; Bend 140%; fullest bend at 12 km/h; forward lean 20.5 degrees; foot slide 100%; standing arm bend 10 degrees; Human proportions; the text colour, with amber as the custom colour.
+The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flatter; Fine line depth; Bend 140%; Walk/Run at 7.5 km/h; Run/Sprint at 12 km/h; forward lean 20.5 degrees; foot slide 100%; standing arm bend 10 degrees; Human proportions; the text colour, with amber as the custom colour.
 
 ## The model
 
@@ -116,10 +117,10 @@ Each library has the same parts, named alike (Python in snake_case). The JavaScr
 | `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
 | `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
 | `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in JavaScript, TypeScript and Python) |
-| `Tuning` | `bend` (1), `fullestBendKmh` (24), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1) and `standingArmBendDeg` (0) |
+| `Tuning` | `bend` (1), `walkRunKmh` (7.5: where walking changes to running, and with it the step rate), `fullestBendKmh` (24: the Run/Sprint pace), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1) and `standingArmBendDeg` (0) |
 | `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
-| `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in JavaScript, TypeScript and Python) |
-| `StrideClock` | a stride position that `advance(seconds, speedKmh, rate)` moves on |
+| `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in JavaScript, TypeScript and Python); the step rates and `effectiveSpeed` take the Walk/Run pace as well, 7.5 km/h if it is not given |
+| `StrideClock` | a stride position that `advance(seconds, speedKmh, rate, walkRunKmh)` moves on |
 | `FigureAnimation(model, speedKmh, gradient, restingPosition)` | a model with a clock and play, pause and stop: `frame(seconds)` gives the points to draw after that many seconds more; `loopFrames(count)` gives one looped stride's frames |
 | `Style`, `STYLES`, `styleById(id)` | the drawing styles |
 | `FigureDrawing` | the strokes and circles to draw (`drawFigure(points, style, px)` in JavaScript and TypeScript, `FigureDrawing.of` in Kotlin, `FigureDrawing(points:style:pxPerHeight:)` in Swift, `draw_figure` in Python) |

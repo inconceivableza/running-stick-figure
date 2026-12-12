@@ -37,7 +37,7 @@ class FigureAnimation:
 
     def pose_after(self, seconds):
         if self.playing:
-            self.clock.advance(seconds, self.speed_kmh, self.rate)
+            self.clock.advance(seconds, self.speed_kmh, self.rate, self.model.tuning.walk_run_kmh)
         return self.model.pose(self.speed_kmh, self.clock.position, self.gradient)
 
     def frame(self, seconds):
@@ -45,6 +45,6 @@ class FigureAnimation:
 
     def loop_frames(self, count):
         """The points at count evenly spaced stride positions of one stride, from the current one: the frames
-        of a looped animation lasting 1 / strides_per_second(speed_kmh) seconds."""
+        of a looped animation lasting 1 / strides_per_second(speed_kmh, walk_run_kmh) seconds."""
         start = self.clock.position
         return [self.model.points_at(self.speed_kmh, start + i / count, self.gradient) for i in range(count)]

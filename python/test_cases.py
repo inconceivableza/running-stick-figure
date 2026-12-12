@@ -19,7 +19,7 @@ TOL = CASES['tolerance']
 
 def tuning_of(t):
     return sf.Tuning(bend=t['bend'], fullest_bend_kmh=t['fullestBendKmh'], max_lean_deg=t['maxLeanDeg'],
-                     foot_slide=t['footSlide'], standing_arm_bend_deg=t['standingArmBendDeg'])
+                     foot_slide=t['footSlide'], standing_arm_bend_deg=t['standingArmBendDeg'], walk_run_kmh=t['walkRunKmh'])
 
 
 def model_of(case):
@@ -85,13 +85,15 @@ class FigureCases(unittest.TestCase):
             v = c['speedKmh']
             got = {'speedKmh': v, 'stepsPerMinute': sf.steps_per_minute(v), 'stridesPerSecond': sf.strides_per_second(v),
                    'strideLength': sf.stride_length(v), 'stanceShare': sf.stance_share(v / 3.6),
-                   'effectiveSpeedAt12': sf.effective_speed(v, 12), 'gaitName': sf.gait_name(v)}
+                   'effectiveSpeedAt12': sf.effective_speed(v, 12), 'gaitName': sf.gait_name(v),
+                   'stepsPerMinuteWalkRun9': sf.steps_per_minute(v, 9), 'effectiveSpeedAt12WalkRun9': sf.effective_speed(v, 12, 9),
+                   'effectiveSpeedWalkRun6': sf.effective_speed(v, 24, 6)}
             self.assertEqual([], differences(c, got), v)
 
     def test_clock(self):
         clock = sf.StrideClock(CASES['clock']['start'])
         for step in CASES['clock']['steps']:
-            got = clock.advance(step['seconds'], step['speedKmh'], step['rate'])
+            got = clock.advance(step['seconds'], step['speedKmh'], step['rate'], step['walkRunKmh'])
             self.assertAlmostEqual(step['position'], got, delta=TOL)
 
     def test_poses_and_points(self):

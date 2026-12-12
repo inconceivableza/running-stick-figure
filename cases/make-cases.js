@@ -11,10 +11,10 @@ const SPEEDS = [0, 3, 6.5, 9.5, 14, 24];
 const POSITIONS = [0, 0.13, 0.44, 0.71];
 const GRADIENTS = [-0.15, 0, 0.2];
 const SETUPS = [
-  { proportions: 'standard', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 } },
-  { proportions: 'human', tuning: { bend: 1.4, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10 } },
-  { proportions: 'athletic', tuning: { bend: 0.8, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35, standingArmBendDeg: 18 } },
-  { proportions: 'icon', tuning: { bend: 1, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7, standingArmBendDeg: 6 } }
+  { proportions: 'standard', tuning: { bend: 1, walkRunKmh: 7.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 } },
+  { proportions: 'human', tuning: { bend: 1.4, walkRunKmh: 7.5, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10 } },
+  { proportions: 'athletic', tuning: { bend: 0.8, walkRunKmh: 8.5, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35, standingArmBendDeg: 18 } },
+  { proportions: 'icon', tuning: { bend: 1, walkRunKmh: 6.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7, standingArmBendDeg: 6 } }
 ];
 
 function makeCases(F) {
@@ -57,13 +57,16 @@ function makeCases(F) {
   const stride = [0, 2, 5, 7.5, 9, 12, 16, 20, 24].map((speedKmh) => ({
     speedKmh, stepsPerMinute: F.stepsPerMinute(speedKmh), stridesPerSecond: F.stridesPerSecond(speedKmh),
     strideLength: F.strideLength(speedKmh), stanceShare: F.stanceShare(speedKmh / 3.6),
-    effectiveSpeedAt12: F.effectiveSpeed(speedKmh, 12), gaitName: F.gaitName(speedKmh)
+    effectiveSpeedAt12: F.effectiveSpeed(speedKmh, 12), gaitName: F.gaitName(speedKmh),
+    stepsPerMinuteWalkRun9: F.stepsPerMinute(speedKmh, 9), effectiveSpeedAt12WalkRun9: F.effectiveSpeed(speedKmh, 12, 9),
+    effectiveSpeedWalkRun6: F.effectiveSpeed(speedKmh, 24, 6)
   }));
 
   const clock = new F.StrideClock(0.9);
-  const clockSteps = [[0.1, 12, 1], [0.25, 5, 1], [1.0, 24, 0.5], [0.016, 0, 1]].map(([seconds, speedKmh, rate]) => ({
-    seconds, speedKmh, rate, position: clock.advance(seconds, speedKmh, rate)
-  }));
+  const clockSteps = [[0.1, 12, 1, 7.5], [0.25, 5, 1, 7.5], [1.0, 24, 0.5, 7.5], [0.016, 0, 1, 7.5], [0.4, 8, 1, 9]]
+    .map(([seconds, speedKmh, rate, walkRunKmh]) => ({
+      seconds, speedKmh, rate, walkRunKmh, position: clock.advance(seconds, speedKmh, rate, walkRunKmh)
+    }));
 
   const bodies = F.PROPORTION_PRESETS.map((p) => ({ preset: p.id, proportions: p.proportions, body: F.bodyFromProportions(p.proportions) }));
 

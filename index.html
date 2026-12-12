@@ -20,7 +20,7 @@
       <p class="readout" id="readout" aria-live="off"><span id="readoutPace"></span><span class="readout-info" id="readoutInfo"></span><span class="label-tip readout-drawn" id="drawn" hidden>
           <span id="drawnOut"></span>
           <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="drawnTip" aria-label="About the speed drawn">i</button>
-          <span class="tip" id="drawnTip" role="tooltip" hidden>The speed whose stride shape is drawn: running speeds are stretched so that the pace set in Fullest bend at is drawn as a sprint, at 24 km/h. The pace, speed and steps a minute are the chosen speed's.</span>
+          <span class="tip" id="drawnTip" role="tooltip" hidden>The speed whose stride shape is drawn: walking speeds are stretched so that the Walk/Run pace is drawn where walking changes to running, at 7.5 km/h, and running speeds so that the Run/Sprint pace is drawn as a full sprint, at 24 km/h. The pace, speed and steps a minute are the chosen speed's.</span>
         </span></p>
 
       <div class="transport">
@@ -101,9 +101,18 @@
       </div>
       <div class="slider">
         <span class="label-tip">
-          <label for="top">Fullest bend at</label>
-          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="topTip" aria-label="About Fullest bend at">i</button>
-          <span class="tip" id="topTip" role="tooltip" hidden>The pace drawn as a sprint: running speeds are stretched so that this one gets the fullest bend.</span>
+          <label for="walkRun">Walk/Run</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="walkRunTip" aria-label="About Walk/Run">i</button>
+          <span class="tip" id="walkRunTip" role="tooltip" hidden>The pace at which the walking gait changes to the running gait. Walking speeds are stretched or squeezed so the change comes at this pace, and the step rate changes from a walk's to a run's with it.</span>
+        </span>
+        <input type="range" id="walkRun" min="5" max="11" step="0.5">
+        <output id="walkRunOut" for="walkRun"></output>
+      </div>
+      <div class="slider">
+        <span class="label-tip">
+          <label for="top">Run/Sprint</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="topTip" aria-label="About Run/Sprint">i</button>
+          <span class="tip" id="topTip" role="tooltip" hidden>The transition from running to sprinting: the pace at which the fullest bend is applied. Running speeds are stretched so that this pace gets the fullest bend, and faster paces keep it.</span>
         </span>
         <input type="range" id="top" min="12" max="24" step="0.5">
         <output id="topOut" for="top"></output>

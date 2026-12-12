@@ -17,19 +17,20 @@ def moving_share(v):
     return smoothstep(0, 0.8, v)
 
 
-def steps_per_minute(speed_kmh):
+def steps_per_minute(speed_kmh, walk_run_kmh=CHANGE_KMH):
+    """A walk's steps a minute, changing to a run's where walking becomes running (walk_run_kmh)."""
     v = speed_kmh / 3.6
-    return lerp(60 + 40 * v, 148 + 7 * v, run_share(v))
+    return lerp(60 + 40 * v, 148 + 7 * v, run_share(v * CHANGE_KMH / (walk_run_kmh if walk_run_kmh > 0 else CHANGE_KMH)))
 
 
-def strides_per_second(speed_kmh):
+def strides_per_second(speed_kmh, walk_run_kmh=CHANGE_KMH):
     """Strides (two steps) a second: how fast the stride position goes round."""
-    return steps_per_minute(speed_kmh) / 120
+    return steps_per_minute(speed_kmh, walk_run_kmh) / 120
 
 
-def stride_length(speed_kmh):
+def stride_length(speed_kmh, walk_run_kmh=CHANGE_KMH):
     """Ground covered in one stride, in standing heights."""
-    return speed_kmh / 3.6 / HEIGHT_M / strides_per_second(speed_kmh)
+    return speed_kmh / 3.6 / HEIGHT_M / strides_per_second(speed_kmh, walk_run_kmh)
 
 
 def walk_stance(v):
@@ -47,11 +48,17 @@ def stance_share(v):
     return lerp(walk_stance(v), run_stance(v), run_share(v))
 
 
-def effective_speed(speed_kmh, fullest_bend_kmh):
-    """The speed drawn for a speed, so that fullest_bend_kmh is drawn as TOP_KMH; walking is left as it is."""
-    if not fullest_bend_kmh or fullest_bend_kmh >= TOP_KMH or speed_kmh <= CHANGE_KMH:
-        return speed_kmh
-    return min(TOP_KMH, CHANGE_KMH + (speed_kmh - CHANGE_KMH) * (TOP_KMH - CHANGE_KMH) / (fullest_bend_kmh - CHANGE_KMH))
+def effective_speed(speed_kmh, fullest_bend_kmh, walk_run_kmh=CHANGE_KMH):
+    """The speed drawn for a speed: walking speeds are stretched so that walk_run_kmh is drawn as CHANGE_KMH,
+    where the algorithms change from walking to running, and running speeds so that fullest_bend_kmh is drawn
+    as TOP_KMH (a fullest_bend_kmh of 0, or of TOP_KMH or more, stretches nothing beyond the walk)."""
+    walk_run = walk_run_kmh if walk_run_kmh > 0 else CHANGE_KMH
+    if speed_kmh <= walk_run:
+        return speed_kmh * CHANGE_KMH / walk_run
+    stretched = bool(fullest_bend_kmh) and 0 < fullest_bend_kmh < TOP_KMH
+    fullest = max(fullest_bend_kmh if stretched else TOP_KMH, walk_run + 0.5)
+    drawn = CHANGE_KMH + (speed_kmh - walk_run) * (TOP_KMH - CHANGE_KMH) / (fullest - walk_run)
+    return min(TOP_KMH, drawn) if stretched else drawn
 
 
 def gait_name(speed_kmh):
@@ -75,8 +82,8 @@ class StrideClock:
     def __init__(self, position=0.0):
         self.position = wrap(position)
 
-    def advance(self, seconds, speed_kmh, rate=1.0):
-        self.position = wrap(self.position + seconds * strides_per_second(speed_kmh) * rate)
+    def advance(self, seconds, speed_kmh, rate=1.0, walk_run_kmh=CHANGE_KMH):
+        self.position = wrap(self.position + seconds * strides_per_second(speed_kmh, walk_run_kmh) * rate)
         return self.position
 
     def reset(self, position=0.0):

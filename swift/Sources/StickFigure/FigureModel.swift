@@ -6,21 +6,25 @@ public let steepest = 0.2
 /// bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
 /// forward lean at the fullest bend on level ground (nil: the algorithm's own). footSlide is how far a foot
 /// slides back on the ground before it lifts, as a share of the algorithm's own. standingArmBendDeg is how far the
-/// arms are held away from the body when standing still (0: hanging straight).
+/// arms are held away from the body when standing still (0: hanging straight). walkRunKmh is the pace at which
+/// walking changes to running: walking speeds are stretched so that it is drawn where the algorithms change from
+/// walking to running (changeKmh), and the step rate changes with it.
 public struct Tuning: Equatable {
     public var bend: Double
     public var fullestBendKmh: Double
     public var maxLeanDeg: Double?
     public var footSlide: Double
     public var standingArmBendDeg: Double
+    public var walkRunKmh: Double
 
     public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil, footSlide: Double = 1,
-                standingArmBendDeg: Double = 0) {
+                standingArmBendDeg: Double = 0, walkRunKmh: Double = changeKmh) {
         self.bend = bend
         self.fullestBendKmh = fullestBendKmh
         self.maxLeanDeg = maxLeanDeg
         self.footSlide = footSlide
         self.standingArmBendDeg = standingArmBendDeg
+        self.walkRunKmh = walkRunKmh
     }
 }
 
@@ -44,7 +48,7 @@ public struct FigureModel {
     /// over run, uphill positive).
     public func pose(speedKmh: Double, stridePosition: Double, gradient: Double = 0) -> Pose {
         let t = tuning
-        let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh)
+        let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh, walkRunKmh: t.walkRunKmh)
         let position = wrap(stridePosition)
         var pose = tunedPose(drawnKmh, position, t.footSlide)
         if t.footSlide != 1 && algorithm != .footPath {

@@ -29,7 +29,7 @@ private fun JsonElement.d() = jsonPrimitive.double
 private fun tuningOf(t: JsonObject) = Tuning(
     bend = t["bend"]!!.d(), fullestBendKmh = t["fullestBendKmh"]!!.d(),
     maxLeanDeg = (t["maxLeanDeg"] as? JsonPrimitive)?.doubleOrNull, footSlide = t["footSlide"]!!.d(),
-    standingArmBendDeg = t["standingArmBendDeg"]!!.d(),
+    standingArmBendDeg = t["standingArmBendDeg"]!!.d(), walkRunKmh = t["walkRunKmh"]!!.d(),
 )
 
 private fun modelOf(c: JsonObject) = FigureModel(
@@ -122,14 +122,16 @@ fun main(args: Array<String>) {
         val v = c["speedKmh"]!!.d()
         differences(c, mapOf("speedKmh" to v, "stepsPerMinute" to Stride.stepsPerMinute(v), "stridesPerSecond" to Stride.stridesPerSecond(v),
             "strideLength" to Stride.strideLength(v), "stanceShare" to Stride.stanceShare(v / 3.6),
-            "effectiveSpeedAt12" to Stride.effectiveSpeed(v, 12.0), "gaitName" to Stride.gaitName(v)), "$v km/h")
+            "effectiveSpeedAt12" to Stride.effectiveSpeed(v, 12.0), "gaitName" to Stride.gaitName(v),
+            "stepsPerMinuteWalkRun9" to Stride.stepsPerMinute(v, 9.0), "effectiveSpeedAt12WalkRun9" to Stride.effectiveSpeed(v, 12.0, 9.0),
+            "effectiveSpeedWalkRun6" to Stride.effectiveSpeed(v, 24.0, 6.0)), "$v km/h")
     })
 
     val clockCases = cases["clock"]!!.jsonObject
     val clock = StrideClock(clockCases["start"]!!.d())
     check("clock", clockCases["steps"]!!.jsonArray.flatMap { e ->
         val s = e.jsonObject
-        differences(s["position"]!!, clock.advance(s["seconds"]!!.d(), s["speedKmh"]!!.d(), s["rate"]!!.d()), "clock")
+        differences(s["position"]!!, clock.advance(s["seconds"]!!.d(), s["speedKmh"]!!.d(), s["rate"]!!.d(), s["walkRunKmh"]!!.d()), "clock")
     })
 
     val poses = cases["poses"]!!.jsonArray

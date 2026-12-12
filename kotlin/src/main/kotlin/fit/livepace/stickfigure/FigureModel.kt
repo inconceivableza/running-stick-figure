@@ -17,7 +17,9 @@ const val STEEPEST = 0.2
  * bend scales every joint's angle. fullestBendKmh is the pace drawn as a sprint. maxLeanDeg is the trunk's
  * forward lean at the fullest bend on level ground (null: the algorithm's own). footSlide is how far a foot
  * slides back on the ground before it lifts, as a share of the algorithm's own. standingArmBendDeg is how far the
- * arms are held away from the body when standing still (0: hanging straight).
+ * arms are held away from the body when standing still (0: hanging straight). walkRunKmh is the pace at which
+ * walking changes to running: walking speeds are stretched so that it is drawn where the algorithms change from
+ * walking to running (CHANGE_KMH), and the step rate changes with it.
  */
 data class Tuning(
     val bend: Double = 1.0,
@@ -25,6 +27,7 @@ data class Tuning(
     val maxLeanDeg: Double? = null,
     val footSlide: Double = 1.0,
     val standingArmBendDeg: Double = 0.0,
+    val walkRunKmh: Double = CHANGE_KMH,
 )
 
 /**
@@ -43,7 +46,7 @@ class FigureModel(
      * (rise over run, uphill positive). */
     fun pose(speedKmh: Double, stridePosition: Double, gradient: Double = 0.0): Pose {
         val t = tuning
-        val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), t.fullestBendKmh)
+        val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), t.fullestBendKmh, t.walkRunKmh)
         val position = wrap(stridePosition)
         val pose = tunedPose(drawnKmh, position, t.footSlide)
         if (t.footSlide != 1.0 && algorithm != Algorithm.FOOT_PATH) {

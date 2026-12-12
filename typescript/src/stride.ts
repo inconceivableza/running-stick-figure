@@ -15,19 +15,20 @@ export function runShare(v: number): number { return smoothstep(1.9, 2.4, v); }
 /** 0 = standing, 1 = moving (v in m/s). */
 export function movingShare(v: number): number { return smoothstep(0, 0.8, v); }
 
-export function stepsPerMinute(speedKmh: number): number {
+/** A walk's steps a minute, changing to a run's where walking becomes running (walkRunKmh). */
+export function stepsPerMinute(speedKmh: number, walkRunKmh = CHANGE_KMH): number {
   const v = speedKmh / 3.6;
-  return lerp(60 + 40 * v, 148 + 7 * v, runShare(v));
+  return lerp(60 + 40 * v, 148 + 7 * v, runShare(v * CHANGE_KMH / (walkRunKmh > 0 ? walkRunKmh : CHANGE_KMH)));
 }
 
 /** Strides (two steps) a second: how fast the stride position goes round. */
-export function stridesPerSecond(speedKmh: number): number {
-  return stepsPerMinute(speedKmh) / 120;
+export function stridesPerSecond(speedKmh: number, walkRunKmh = CHANGE_KMH): number {
+  return stepsPerMinute(speedKmh, walkRunKmh) / 120;
 }
 
 /** Ground covered in one stride, in standing heights. */
-export function strideLength(speedKmh: number): number {
-  return speedKmh / 3.6 / HEIGHT_M / stridesPerSecond(speedKmh);
+export function strideLength(speedKmh: number, walkRunKmh = CHANGE_KMH): number {
+  return speedKmh / 3.6 / HEIGHT_M / stridesPerSecond(speedKmh, walkRunKmh);
 }
 
 export function walkStance(v: number): number { return clamp(0.68 - 0.045 * v, 0.5, 0.7); }
@@ -43,10 +44,18 @@ export function stanceShare(v: number): number {
   return lerp(walkStance(v), runStance(v), runShare(v));
 }
 
-/** The speed drawn for a speed, so that fullestBendKmh is drawn as TOP_KMH; walking is left as it is. */
-export function effectiveSpeed(speedKmh: number, fullestBendKmh: number): number {
-  if (!fullestBendKmh || fullestBendKmh >= TOP_KMH || speedKmh <= CHANGE_KMH) { return speedKmh; }
-  return Math.min(TOP_KMH, CHANGE_KMH + (speedKmh - CHANGE_KMH) * (TOP_KMH - CHANGE_KMH) / (fullestBendKmh - CHANGE_KMH));
+/**
+ * The speed drawn for a speed: walking speeds are stretched so that walkRunKmh is drawn as CHANGE_KMH, where
+ * the algorithms change from walking to running, and running speeds so that fullestBendKmh is drawn as TOP_KMH
+ * (a fullestBendKmh of 0, or of TOP_KMH or more, stretches nothing beyond the walk).
+ */
+export function effectiveSpeed(speedKmh: number, fullestBendKmh: number, walkRunKmh = CHANGE_KMH): number {
+  const walkRun = walkRunKmh > 0 ? walkRunKmh : CHANGE_KMH;
+  if (speedKmh <= walkRun) { return speedKmh * CHANGE_KMH / walkRun; }
+  const stretched = fullestBendKmh > 0 && fullestBendKmh < TOP_KMH;
+  const fullest = Math.max(stretched ? fullestBendKmh : TOP_KMH, walkRun + 0.5);
+  const drawn = CHANGE_KMH + (speedKmh - walkRun) * (TOP_KMH - CHANGE_KMH) / (fullest - walkRun);
+  return stretched ? Math.min(TOP_KMH, drawn) : drawn;
 }
 
 export function gaitName(speedKmh: number): string {
@@ -70,8 +79,8 @@ export class StrideClock {
   }
 
   /** Moves on by seconds at a speed (rate 0.5 plays at half speed) and gives the new position. */
-  advance(seconds: number, speedKmh: number, rate = 1): number {
-    this.position = wrap(this.position + seconds * stridesPerSecond(speedKmh) * rate);
+  advance(seconds: number, speedKmh: number, rate = 1, walkRunKmh = CHANGE_KMH): number {
+    this.position = wrap(this.position + seconds * stridesPerSecond(speedKmh, walkRunKmh) * rate);
     return this.position;
   }
 

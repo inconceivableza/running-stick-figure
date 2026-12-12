@@ -18,7 +18,7 @@ func number(_ x: Any?) -> Double { (x as? NSNumber)?.doubleValue ?? .nan }
 func tuningOf(_ t: [String: Any]) -> Tuning {
     Tuning(bend: number(t["bend"]), fullestBendKmh: number(t["fullestBendKmh"]),
            maxLeanDeg: t["maxLeanDeg"] is NSNull ? nil : number(t["maxLeanDeg"]), footSlide: number(t["footSlide"]),
-           standingArmBendDeg: number(t["standingArmBendDeg"]))
+           standingArmBendDeg: number(t["standingArmBendDeg"]), walkRunKmh: number(t["walkRunKmh"]))
 }
 
 func modelOf(_ c: [String: Any]) -> FigureModel {
@@ -103,15 +103,18 @@ check("stride", (cases["stride"] as! [[String: Any]]).flatMap { c in
     let got: [String: Any] = [
         "speedKmh": v, "stepsPerMinute": Stride.stepsPerMinute(v), "stridesPerSecond": Stride.stridesPerSecond(v),
         "strideLength": Stride.strideLength(v), "stanceShare": Stride.stanceShare(v / 3.6),
-        "effectiveSpeedAt12": Stride.effectiveSpeed(v, fullestBendKmh: 12), "gaitName": Stride.gaitName(v)]
+        "effectiveSpeedAt12": Stride.effectiveSpeed(v, fullestBendKmh: 12), "gaitName": Stride.gaitName(v),
+        "stepsPerMinuteWalkRun9": Stride.stepsPerMinute(v, walkRunKmh: 9),
+        "effectiveSpeedAt12WalkRun9": Stride.effectiveSpeed(v, fullestBendKmh: 12, walkRunKmh: 9),
+        "effectiveSpeedWalkRun6": Stride.effectiveSpeed(v, fullestBendKmh: 24, walkRunKmh: 6)]
     return differences(c, got, "\(v) km/h")
 })
 
 let clockCases = cases["clock"] as! [String: Any]
 var clock = StrideClock(position: number(clockCases["start"]))
 check("clock", (clockCases["steps"] as! [[String: Any]]).flatMap { s in
-    differences(s["position"]!, clock.advance(seconds: number(s["seconds"]), speedKmh: number(s["speedKmh"]), rate: number(s["rate"])),
-                "clock")
+    differences(s["position"]!, clock.advance(seconds: number(s["seconds"]), speedKmh: number(s["speedKmh"]), rate: number(s["rate"]),
+                                              walkRunKmh: number(s["walkRunKmh"])), "clock")
 })
 
 let poses = cases["poses"] as! [[String: Any]]

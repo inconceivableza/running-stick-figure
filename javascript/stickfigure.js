@@ -285,30 +285,34 @@
   function movingShare(v) { return smoothstep(0, 0.8, v); }
 
   /**
+   * A walk's steps a minute, changing to a run's where walking becomes running (walkRunKmh).
    * @param {number} speedKmh
+   * @param {number} [walkRunKmh]
    * @returns {number}
    */
-  function stepsPerMinute(speedKmh) {
+  function stepsPerMinute(speedKmh, walkRunKmh = CHANGE_KMH) {
     const v = speedKmh / 3.6;
-    return lerp(60 + 40 * v, 148 + 7 * v, runShare(v));
+    return lerp(60 + 40 * v, 148 + 7 * v, runShare(v * CHANGE_KMH / (walkRunKmh > 0 ? walkRunKmh : CHANGE_KMH)));
   }
 
   /**
    * Strides (two steps) a second: how fast the stride position goes round.
    * @param {number} speedKmh
+   * @param {number} [walkRunKmh]
    * @returns {number}
    */
-  function stridesPerSecond(speedKmh) {
-    return stepsPerMinute(speedKmh) / 120;
+  function stridesPerSecond(speedKmh, walkRunKmh = CHANGE_KMH) {
+    return stepsPerMinute(speedKmh, walkRunKmh) / 120;
   }
 
   /**
    * Ground covered in one stride, in standing heights.
    * @param {number} speedKmh
+   * @param {number} [walkRunKmh]
    * @returns {number}
    */
-  function strideLength(speedKmh) {
-    return speedKmh / 3.6 / HEIGHT_M / stridesPerSecond(speedKmh);
+  function strideLength(speedKmh, walkRunKmh = CHANGE_KMH) {
+    return speedKmh / 3.6 / HEIGHT_M / stridesPerSecond(speedKmh, walkRunKmh);
   }
 
   /**
@@ -337,16 +341,23 @@
   }
 
   /**
-   * The speed drawn for a speed, so that fullestBendKmh is drawn as TOP_KMH; walking is left as it is.
+   * The speed drawn for a speed: walking speeds are stretched so that walkRunKmh is drawn as CHANGE_KMH, where
+   * the algorithms change from walking to running, and running speeds so that fullestBendKmh is drawn as TOP_KMH
+   * (a fullestBendKmh of 0, or of TOP_KMH or more, stretches nothing beyond the walk).
    * @param {number} speedKmh
    * @param {number} fullestBendKmh
+   * @param {number} [walkRunKmh]
    * @returns {number}
    */
-  function effectiveSpeed(speedKmh, fullestBendKmh) {
-    if (!fullestBendKmh || fullestBendKmh >= TOP_KMH || speedKmh <= CHANGE_KMH) {
-      return speedKmh;
+  function effectiveSpeed(speedKmh, fullestBendKmh, walkRunKmh = CHANGE_KMH) {
+    const walkRun = walkRunKmh > 0 ? walkRunKmh : CHANGE_KMH;
+    if (speedKmh <= walkRun) {
+      return speedKmh * CHANGE_KMH / walkRun;
     }
-    return Math.min(TOP_KMH, CHANGE_KMH + (speedKmh - CHANGE_KMH) * (TOP_KMH - CHANGE_KMH) / (fullestBendKmh - CHANGE_KMH));
+    const stretched = fullestBendKmh > 0 && fullestBendKmh < TOP_KMH;
+    const fullest = Math.max(stretched ? fullestBendKmh : TOP_KMH, walkRun + 0.5);
+    const drawn = CHANGE_KMH + (speedKmh - walkRun) * (TOP_KMH - CHANGE_KMH) / (fullest - walkRun);
+    return stretched ? Math.min(TOP_KMH, drawn) : drawn;
   }
 
   /**
@@ -390,10 +401,11 @@
      * @param {number} seconds
      * @param {number} speedKmh
      * @param {number} [rate]
+     * @param {number} [walkRunKmh]
      * @returns {number}
      */
-    advance(seconds, speedKmh, rate = 1) {
-      this.position = wrap(this.position + seconds * stridesPerSecond(speedKmh) * rate);
+    advance(seconds, speedKmh, rate = 1, walkRunKmh = CHANGE_KMH) {
+      this.position = wrap(this.position + seconds * stridesPerSecond(speedKmh, walkRunKmh) * rate);
       return this.position;
     }
 
@@ -878,14 +890,17 @@
   /**
    * @typedef {Object} Tuning
    * @property {number} bend Scales every joint's angle (1 = as the algorithm gives).
-   * @property {number} fullestBendKmh The pace drawn as a sprint: speeds above walking are stretched so that this one gets the fullest bend.
+   * @property {number} walkRunKmh The pace at which walking changes to running: walking speeds are stretched so that this one is drawn where the algorithms change from walking to running (CHANGE_KMH), and the step rate changes with it.
+   * @property {number} fullestBendKmh The pace drawn as a sprint: running speeds are stretched so that this one gets the fullest bend.
    * @property {number | null} maxLeanDeg The trunk's forward lean at the fullest bend on level ground, in degrees; null keeps the algorithm's own.
    * @property {number} footSlide How far a foot slides back on the ground before it lifts, as a share of the algorithm's own (1).
    * @property {number} standingArmBendDeg How far the arms are held away from the body when standing still, in degrees (0: hanging straight).
    */
 
   /** @type {Tuning} */
-  const DEFAULT_TUNING = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 };
+  const DEFAULT_TUNING = {
+    bend: 1, walkRunKmh: CHANGE_KMH, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0
+  };
 
   /** The gradient of the fullest uphill or downhill change of gait. */
   const STEEPEST = 0.2;
@@ -945,7 +960,7 @@
      */
     pose(speedKmh, stridePosition, gradient = 0) {
       const t = this.tuning;
-      const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh);
+      const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh, t.walkRunKmh);
       const position = wrap(stridePosition);
       const pose = this.tunedPose(drawnKmh, position, t.footSlide);
       if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
@@ -1688,7 +1703,7 @@
      */
     poseAfter(seconds) {
       if (this.playing) {
-        this.clock.advance(seconds, this.speedKmh, this.rate);
+        this.clock.advance(seconds, this.speedKmh, this.rate, this.model.tuning.walkRunKmh);
       }
       return this.model.pose(this.speedKmh, this.clock.position, this.gradient);
     }
@@ -1704,7 +1719,7 @@
 
     /**
      * The points at count evenly spaced stride positions of one stride, from the current one: the frames of a
-     * looped animation lasting 1 / stridesPerSecond(speedKmh) seconds.
+     * looped animation lasting 1 / stridesPerSecond(speedKmh, walkRunKmh) seconds.
      * @param {number} count
      * @returns {FigurePoints[]}
      */

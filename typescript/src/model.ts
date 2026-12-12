@@ -6,12 +6,15 @@ import { DEG, clamp, lerp, smoothstep, wrap } from './math';
 import { Pose } from './pose';
 import { Body, DEFAULT_BODY, Proportions, STANDARD_PROPORTIONS, bodyFromProportions } from './proportions';
 import { FigurePoints, skeleton } from './skeleton';
-import { TOP_KMH, effectiveSpeed, movingShare } from './stride';
+import { CHANGE_KMH, TOP_KMH, effectiveSpeed, movingShare } from './stride';
 
 export interface Tuning {
   /** Scales every joint's angle (1 = as the algorithm gives). */
   bend: number;
-  /** The pace drawn as a sprint: speeds above walking are stretched so that this one gets the fullest bend. */
+  /** The pace at which walking changes to running: walking speeds are stretched so that this one is drawn
+   * where the algorithms change from walking to running (CHANGE_KMH), and the step rate changes with it. */
+  walkRunKmh: number;
+  /** The pace drawn as a sprint: running speeds are stretched so that this one gets the fullest bend. */
   fullestBendKmh: number;
   /** The trunk's forward lean at the fullest bend on level ground, in degrees; null keeps the algorithm's own. */
   maxLeanDeg: number | null;
@@ -21,7 +24,9 @@ export interface Tuning {
   standingArmBendDeg: number;
 }
 
-export const DEFAULT_TUNING: Tuning = { bend: 1, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 };
+export const DEFAULT_TUNING: Tuning = {
+  bend: 1, walkRunKmh: CHANGE_KMH, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0
+};
 
 /** The gradient of the fullest uphill or downhill change of gait. */
 export const STEEPEST = 0.2;
@@ -54,7 +59,7 @@ export class FigureModel {
    * (rise over run, uphill positive). */
   pose(speedKmh: number, stridePosition: number, gradient = 0): Pose {
     const t = this.tuning;
-    const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh);
+    const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh, t.walkRunKmh);
     const position = wrap(stridePosition);
     const pose = this.tunedPose(drawnKmh, position, t.footSlide);
     if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
