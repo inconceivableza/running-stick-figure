@@ -13,7 +13,7 @@ const GRADIENTS = [-0.15, 0, 0.2];
 // Slopes of 50 and 80 degrees, and a wall: Math.tan(Math.PI / 2), the largest gradient a slope in degrees gives.
 const STEEP_GRADIENTS = [Math.tan(50 * Math.PI / 180), Math.tan(80 * Math.PI / 180), -Math.tan(80 * Math.PI / 180), Math.tan(Math.PI / 2)];
 const STEEP_ALGORITHMS = ['curves', 'flatcurves'];
-const STEEP_SPEEDS = [0, 3, 9.5, 24];
+const STEEP_SPEEDS = [0, 0.5, 3, 9.5, 24];
 const SETUPS = [
   { proportions: 'standard', tuning: { bend: 1, walkRunKmh: 7.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0, walkClimbDeg: 70 } },
   { proportions: 'human', tuning: { bend: 1.4, walkRunKmh: 7.5, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10, walkClimbDeg: 70 } },
@@ -72,7 +72,7 @@ function makeCases(F) {
   const gaits = [];
   for (const setup of SETUPS) {
     const model = modelFor('curves', setup);
-    for (const gradient of [0, ...STEEP_GRADIENTS, -Math.tan(Math.PI / 2)]) for (const speedKmh of [0, 3, 9.5, 20]) {
+    for (const gradient of [0, ...STEEP_GRADIENTS, -Math.tan(Math.PI / 2)]) for (const speedKmh of [0, 0.5, 3, 9.5, 20]) {
       gaits.push({ proportions: setup.proportions, tuning: setup.tuning, gradient, speedKmh, climbs: model.climbs(gradient),
         stridesPerSecond: model.stridesPerSecond(speedKmh, gradient), strideLength: model.strideLength(speedKmh, gradient) });
     }

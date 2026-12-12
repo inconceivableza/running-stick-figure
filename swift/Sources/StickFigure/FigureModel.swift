@@ -59,12 +59,10 @@ public struct FigureModel {
         climbs(gradient) ? Climb.stridesPerSecond(speedKmh) : Stride.stridesPerSecond(speedKmh, walkRunKmh: tuning.walkRunKmh)
     }
 
-    /// Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
-    /// while a hand or foot is on it, the hold being passed over in stance of the stride.
+    /// Ground covered in one stride, along the ground, in standing heights. Climbing or not, strides a second times
+    /// the stride length is the speed.
     public func strideLength(_ speedKmh: Double, gradient: Double = 0) -> Double {
-        if !climbs(gradient) { return Stride.strideLength(speedKmh, walkRunKmh: tuning.walkRunKmh) }
-        let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: tuning.fullestBendKmh, walkRunKmh: tuning.walkRunKmh)
-        return 2 * Climb.travel / Climb.stance * Stride.movingShare(drawnKmh / 3.6)
+        climbs(gradient) ? Climb.strideLength(speedKmh) : Stride.strideLength(speedKmh, walkRunKmh: tuning.walkRunKmh)
     }
 
     /// The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient (rise
@@ -74,7 +72,7 @@ public struct FigureModel {
         let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh, walkRunKmh: t.walkRunKmh)
         let position = wrap(stridePosition)
         if climbs(gradient) {
-            return Climb.pose(body: body, slopeDeg: atan(gradient) / deg, position: position, move: Stride.movingShare(drawnKmh / 3.6))
+            return Climb.pose(body: body, slopeDeg: atan(gradient) / deg, speedKmh: max(0, speedKmh), position: position)
         }
         var pose = tunedPose(drawnKmh, position, t.footSlide)
         if t.footSlide != 1 && algorithm != .footPath {

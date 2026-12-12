@@ -13,7 +13,7 @@ export interface Pose {
   lean: number;
   /** Head forward of the trunk's line (negative: held back). */
   neck: number;
-  /** Height of the lowest foot above the ground, in standing heights (the flight of a running stride). */
+  /** How far the lowest foot is off the ground, square to it, in standing heights (the flight of a running stride). */
   lift: number;
   /** Upper arm forward of the trunk's line. */
   shoulder: Sides;

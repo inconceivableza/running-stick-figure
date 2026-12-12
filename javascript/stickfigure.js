@@ -126,7 +126,7 @@
    * @typedef {Object} Pose
    * @property {number} lean Trunk forward of upright.
    * @property {number} neck Head forward of the trunk's line (negative: held back).
-   * @property {number} lift Height of the lowest foot above the ground, in standing heights (the flight of a running stride).
+   * @property {number} lift How far the lowest foot is off the ground, square to it, in standing heights (the flight of a running stride).
    * @property {Sides} shoulder Upper arm forward of the trunk's line.
    * @property {Sides} elbow Forearm bent up from the upper arm's line.
    * @property {Sides} hip Thigh forward of the trunk's line.
@@ -439,7 +439,7 @@
   /**
    * The figure's points, in standing heights, x forward and y up. The ground is the line through (0, 0) at the
    * gradient's slope (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the
-   * pose's lift above it). On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above
+   * pose's lift off it, square to it). On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above
    * x = 0; from 60 degrees it is moved square to the slope and then along it until the hip is as high as a standing
    * figure's (thigh and shank), so that a figure climbing a wall is in the same view as one walking. Between the two
    * it goes from the one to the other.
@@ -506,7 +506,7 @@
       const elbow = from(shoulder, down(upperArmAngle), body.upperArm);
       arms.push({ elbow, hand: from(elbow, down(upperArmAngle + pose.elbow[i]), body.forearm) });
     }
-    const square = pose.lift * cos - lowest;          // how far the figure moves square to the slope
+    const square = pose.lift - lowest;                // how far the figure moves square to the slope
     const steep = smoothstep(30, 60, Math.abs(slope) / DEG);
     let along = 0;                                    // and how far up it
     if (steep < 1) {
@@ -905,37 +905,69 @@
    * the arm's length; at the middle of its hold a leg reaches legReach of its length and an arm armReach of its.
    * Each hold moves travel (standing heights) either side of its middle while the limb is on it, and a limb is
    * lifted lift (standing heights) off the slope on its way to the next. A limb is on the slope for stance of the
-   * stride, so three are on it at any time.
+   * stride at a slow climb, so that three are on it at any time, down to fastStance from fastFromMs to fastAtMs
+   * (m/s), so that the strides lengthen as a run's do. Below fullTravelMs the holds move less far.
    */
   const CLIMB = Object.freeze({
-    hipOff: 0.55, shoulderOff: 0.65, legReach: 0.88, armReach: 0.85, travel: 0.05, lift: 0.07, stance: 0.75
+    hipOff: 0.6, shoulderOff: 0.7, legReach: 0.78, armReach: 0.75, travel: 0.1, lift: 0.07,
+    stance: 0.75, fastStance: 0.4, fastFromMs: 1, fastAtMs: 3.5, fullTravelMs: 0.3
   });
 
   /** Where in the stride each limb lands on its next hold: [near, far]. Each foot is followed by the other hand. */
   const FOOT_LANDS = [0, 0.5], HAND_LANDS = [0.75, 0.25];
 
   /**
-   * Strides (four moves, one of each limb) a second when climbing: a walk's, halved, at most one.
+   * The share of the stride for which a hand or foot holds on, at a speed.
+   * @param {number} speedKmh
+   * @returns {number}
+   */
+  function climbStance(speedKmh) {
+    return lerp(CLIMB.stance, CLIMB.fastStance, smoothstep(CLIMB.fastFromMs, CLIMB.fastAtMs, speedKmh / 3.6));
+  }
+
+  /**
+   * The share of its travel a hold makes at a speed: none standing still, all from fullTravelMs.
+   * @param {number} speedKmh
+   * @returns {number}
+   */
+  function travelShare(speedKmh) {
+    return clamp(speedKmh / 3.6 / CLIMB.fullTravelMs, 0, 1);
+  }
+
+  /**
+   * Ground covered in one climbing stride, along the slope, in standing heights: a hold's travel over the
+   * share of the stride it is held for.
+   * @param {number} speedKmh
+   * @returns {number}
+   */
+  function climbStrideLength(speedKmh) {
+    return 2 * CLIMB.travel * travelShare(speedKmh) / climbStance(speedKmh);
+  }
+
+  /**
+   * Climbing strides (four moves, one of each limb) a second: as many as cover the ground at the speed, as a walk
+   * or run does, and below fullTravelMs as many as at it.
    * @param {number} speedKmh
    * @returns {number}
    */
   function climbStridesPerSecond(speedKmh) {
-    return Math.min(1, (60 + 40 * Math.max(0, speedKmh) / 3.6) / 240);
+    const v = Math.max(speedKmh / 3.6, CLIMB.fullTravelMs);
+    return v / HEIGHT_M * climbStance(speedKmh) / (2 * CLIMB.travel);
   }
 
   /**
    * A limb's hold at its own share of the stride (0: it lands): along the slope from the middle, and off it.
    * @param {number} p
-   * @param {number} move
+   * @param {number} share
+   * @param {number} stance
    * @returns {{ along: number, off: number }}
    */
-  function holdAt(p, move) {
-    const st = CLIMB.stance;
-    if (p < st) {
-      return { along: CLIMB.travel * (1 - 2 * p / st) * move, off: 0 };
+  function holdAt(p, share, stance) {
+    if (p < stance) {
+      return { along: CLIMB.travel * (1 - 2 * p / stance) * share, off: 0 };
     }
-    const u = (p - st) / (1 - st), e = smoothstep(0, 1, u);
-    return { along: CLIMB.travel * (2 * e - 1) * move, off: CLIMB.lift * 4 * u * (1 - u) * move };
+    const u = (p - stance) / (1 - stance), e = smoothstep(0, 1, u);
+    return { along: CLIMB.travel * (2 * e - 1) * share, off: CLIMB.lift * 4 * u * (1 - u) * share };
   }
 
   /**
@@ -970,20 +1002,21 @@
   }
 
   /**
-   * The climbing pose on a slope (degrees, uphill positive) at a stride position, with move the share of a moving
-   * stride (0 holds still). Going up, the trunk leans along the slope so the hands reach it ahead of the head, the
-   * feet below the hip, toes into the slope. Going down, the figure faces the slope: the climb up seen from the
-   * other side, its stride run backwards.
+   * The climbing pose on a slope (degrees, uphill positive) at a speed (km/h; standing still, it holds on) and a
+   * stride position. Going up, the trunk leans along the slope so the hands reach it ahead of the head, the feet
+   * below the hip, toes into the slope. Going down, the figure faces the slope: the climb up seen from the other
+   * side, its stride run backwards.
    * @param {Body} body
    * @param {number} slopeDeg
+   * @param {number} speedKmh
    * @param {number} position
-   * @param {number} move
    * @returns {Pose}
    */
-  function climbPose(body, slopeDeg, position, move) {
+  function climbPose(body, slopeDeg, speedKmh, position) {
     if (slopeDeg < 0) {
-      return mirrored(climbPose(body, -slopeDeg, wrap(1 - position), move));
+      return mirrored(climbPose(body, -slopeDeg, speedKmh, wrap(1 - position)));
     }
+    const share = travelShare(speedKmh), stance = climbStance(speedKmh);
     const c = Math.cos(slopeDeg * DEG), s = Math.sin(slopeDeg * DEG);
     const leg = body.thigh + body.shank, arm = body.upperArm + body.forearm;
     const hipOff = CLIMB.hipOff * leg, shoulderOff = CLIMB.shoulderOff * arm;
@@ -999,13 +1032,14 @@
     /** @type {Pose} */
     const pose = { lean, neck: -0.5 * lean, lift: 0, shoulder: [0, 0], elbow: [0, 0], hip: [0, 0], knee: [0, 0], ankle: [0, 0] };
     for (let i = 0; i < 2; i++) {
-      const f = holdAt(wrap(position - FOOT_LANDS[i]), move);
+      const f = holdAt(wrap(position - FOOT_LANDS[i]), share, stance);
+      pose.lift = i === 0 ? f.off : Math.min(pose.lift, f.off);    // both feet may be between holds
       const ankle = onSlope(feetAt + f.along, footOff + f.off);
       const l = reachFor(ankle.x, ankle.y, body.thigh, body.shank, true);
       pose.hip[i] = l.first + lean;
       pose.knee[i] = l.bend;
       pose.ankle[i] = l.bend - l.first;
-      const h = holdAt(wrap(position - HAND_LANDS[i]), move);
+      const h = holdAt(wrap(position - HAND_LANDS[i]), share, stance);
       const hand = onSlope(handsAt + h.along, h.off);
       const a = reachFor(hand.x - shoulderX, hand.y - shoulderY, body.upperArm, body.forearm, false);
       pose.shoulder[i] = a.first + lean;
@@ -1103,17 +1137,14 @@
     }
 
     /**
-     * Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
-     * while a hand or foot is on it, the hold being passed over in stance of the stride.
+     * Ground covered in one stride, along the ground, in standing heights. Climbing or not, strides a second
+     * times the stride length is the speed.
      * @param {number} speedKmh
      * @param {number} [gradient]
      * @returns {number}
      */
     strideLength(speedKmh, gradient = 0) {
-      if (!this.climbs(gradient)) {
-        return strideLength(speedKmh, this.tuning.walkRunKmh);
-      }
-      return 2 * CLIMB.travel / CLIMB.stance * movingShare(effectiveSpeed(Math.max(0, speedKmh), this.tuning.fullestBendKmh, this.tuning.walkRunKmh) / 3.6);
+      return this.climbs(gradient) ? climbStrideLength(speedKmh) : strideLength(speedKmh, this.tuning.walkRunKmh);
     }
 
     /**
@@ -1129,7 +1160,7 @@
       const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh, t.walkRunKmh);
       const position = wrap(stridePosition);
       if (this.climbs(gradient)) {
-        return climbPose(this.body, Math.atan(gradient) / DEG, position, movingShare(drawnKmh / 3.6));
+        return climbPose(this.body, Math.atan(gradient) / DEG, Math.max(0, speedKmh), position);
       }
       const pose = this.tunedPose(drawnKmh, position, t.footSlide);
       if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
@@ -1935,6 +1966,8 @@
     DEFAULT_TUNING,
     STEEPEST,
     CLIMB,
+    climbStance,
+    climbStrideLength,
     climbStridesPerSecond,
     FigureAnimation,
     skeleton,

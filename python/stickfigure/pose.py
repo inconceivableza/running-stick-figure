@@ -15,8 +15,8 @@ def _pair():
 class Pose:
     """Joint angles. A sided joint is a list [near, far].
 
-    lean: trunk forward of upright. neck: head forward of the trunk's line. lift: height of the lowest foot
-    above the ground, in standing heights. shoulder: upper arm forward of the trunk's line. elbow: forearm
+    lean: trunk forward of upright. neck: head forward of the trunk's line. lift: how far the lowest foot
+    is off the ground, square to it, in standing heights. shoulder: upper arm forward of the trunk's line. elbow: forearm
     bent up from the upper arm. hip: thigh forward of the trunk's line. knee: shank bent back from the
     thigh. ankle: toes raised from square to the shank.
     """

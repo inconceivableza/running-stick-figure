@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from .algorithms import algorithm_pose, curve_pose, foot_path_flat_share
-from .climb import CLIMB, climb_pose, climb_strides_per_second
+from .climb import climb_pose, climb_stride_length, climb_strides_per_second
 from .mathutil import DEG, clamp, lerp, smoothstep, wrap
 from .proportions import DEFAULT_BODY, STANDARD_PROPORTIONS, body_from_proportions
 from .skeleton import skeleton
@@ -64,13 +64,11 @@ class FigureModel:
         return strides_per_second(speed_kmh, self.tuning.walk_run_kmh)
 
     def stride_length(self, speed_kmh, gradient=0.0):
-        """Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves
-        by while a hand or foot is on it, the hold being passed over in stance of the stride."""
-        t = self.tuning
-        if not self.climbs(gradient):
-            return stride_length(speed_kmh, t.walk_run_kmh)
-        drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh, t.walk_run_kmh)
-        return 2 * CLIMB.travel / CLIMB.stance * moving_share(drawn_kmh / 3.6)
+        """Ground covered in one stride, along the ground, in standing heights. Climbing or not, strides a second
+        times the stride length is the speed."""
+        if self.climbs(gradient):
+            return climb_stride_length(speed_kmh)
+        return stride_length(speed_kmh, self.tuning.walk_run_kmh)
 
     def pose(self, speed_kmh, stride_position, gradient=0.0):
         """The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient
@@ -79,7 +77,7 @@ class FigureModel:
         drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh, t.walk_run_kmh)
         position = wrap(stride_position)
         if self.climbs(gradient):
-            return climb_pose(self.body, math.atan(gradient) / DEG, position, moving_share(drawn_kmh / 3.6))
+            return climb_pose(self.body, math.atan(gradient) / DEG, max(0.0, speed_kmh), position)
         pose = self._tuned_pose(drawn_kmh, position, t.foot_slide)
         if t.foot_slide != 1 and self.algorithm != 'footpath':
             _keep_feet_down(pose, self._tuned_pose(drawn_kmh, position, 1), self.body)

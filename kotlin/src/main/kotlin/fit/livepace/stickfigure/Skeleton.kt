@@ -15,7 +15,7 @@ data class ArmPoints(val elbow: Point, val hand: Point)
 
 /**
  * The figure's points, x forward and y up. The ground is the line through (0, 0) at the gradient's slope
- * (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the pose's lift above it).
+ * (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the pose's lift off it, square to it).
  * On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above x = 0; from 60 degrees it
  * is moved square to the slope and then along it until the hip is as high as a standing figure's (thigh and shank),
  * so that a figure climbing a wall is in the same view as one walking. Between the two it goes from the one to the
@@ -60,7 +60,7 @@ fun skeleton(pose: Pose, body: Body = DEFAULT_BODY, gradient: Double = 0.0): Fig
         val elbow = from(shoulder, down(upperArmAngle), body.upperArm)
         arms.add(ArmPoints(elbow, from(elbow, down(upperArmAngle + pose.elbow[i]), body.forearm)))
     }
-    val square = pose.lift * cos - lowest       // how far the figure moves square to the slope
+    val square = pose.lift - lowest             // how far the figure moves square to the slope
     val steep = smoothstep(30.0, 60.0, abs(slope) / DEG)
     var along = 0.0                             // and how far up it
     if (steep < 1) along += (1 - steep) * square * sin / cos

@@ -2,7 +2,7 @@
 // and gradient.
 
 import { AlgorithmId, algorithmPose, curvePose, footPathFlatShare } from './algorithms';
-import { CLIMB, climbPose, climbStridesPerSecond } from './climb';
+import { climbPose, climbStrideLength, climbStridesPerSecond } from './climb';
 import { DEG, clamp, lerp, smoothstep, wrap } from './math';
 import { Pose } from './pose';
 import { Body, DEFAULT_BODY, Proportions, STANDARD_PROPORTIONS, bodyFromProportions } from './proportions';
@@ -71,11 +71,10 @@ export class FigureModel {
     return this.climbs(gradient) ? climbStridesPerSecond(speedKmh) : stridesPerSecond(speedKmh, this.tuning.walkRunKmh);
   }
 
-  /** Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
-   * while a hand or foot is on it, the hold being passed over in stance of the stride. */
+  /** Ground covered in one stride, along the ground, in standing heights. Climbing or not, strides a second times
+   * the stride length is the speed. */
   strideLength(speedKmh: number, gradient = 0): number {
-    if (!this.climbs(gradient)) { return strideLength(speedKmh, this.tuning.walkRunKmh); }
-    return 2 * CLIMB.travel / CLIMB.stance * movingShare(effectiveSpeed(Math.max(0, speedKmh), this.tuning.fullestBendKmh, this.tuning.walkRunKmh) / 3.6);
+    return this.climbs(gradient) ? climbStrideLength(speedKmh) : strideLength(speedKmh, this.tuning.walkRunKmh);
   }
 
   /** The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient
@@ -85,7 +84,7 @@ export class FigureModel {
     const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh, t.walkRunKmh);
     const position = wrap(stridePosition);
     if (this.climbs(gradient)) {
-      return climbPose(this.body, Math.atan(gradient) / DEG, position, movingShare(drawnKmh / 3.6));
+      return climbPose(this.body, Math.atan(gradient) / DEG, Math.max(0, speedKmh), position);
     }
     const pose = this.tunedPose(drawnKmh, position, t.footSlide);
     if (t.footSlide !== 1 && this.algorithm !== 'footpath') {

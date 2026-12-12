@@ -23,7 +23,7 @@ public struct ArmPoints: Equatable {
 }
 
 /// The figure's points, x forward and y up. The ground is the line through (0, 0) at the gradient's slope
-/// (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the pose's lift above it).
+/// (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the pose's lift off it, square to it).
 /// On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above x = 0; from 60 degrees it
 /// is moved square to the slope and then along it until the hip is as high as a standing figure's (thigh and shank),
 /// so that a figure climbing a wall is in the same view as one walking. Between the two it goes from the one to the
@@ -68,7 +68,7 @@ public func skeleton(_ pose: Pose, body: Body = .standard, gradient: Double = 0)
         let elbow = from(shoulder, down(upperArmAngle), body.upperArm)
         arms.append(ArmPoints(elbow: elbow, hand: from(elbow, down(upperArmAngle + pose.elbow[i]), body.forearm)))
     }
-    let square = pose.lift * cosine - lowest    // how far the figure moves square to the slope
+    let square = pose.lift - lowest             // how far the figure moves square to the slope
     let steep = smoothstep(30, 60, abs(slope) / deg)
     var along = 0.0                             // and how far up it
     if steep < 1 { along += (1 - steep) * square * sine / cosine }

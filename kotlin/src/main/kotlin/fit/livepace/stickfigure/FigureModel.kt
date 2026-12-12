@@ -54,13 +54,10 @@ class FigureModel(
     fun stridesPerSecond(speedKmh: Double, gradient: Double = 0.0): Double =
         if (climbs(gradient)) Climb.stridesPerSecond(speedKmh) else Stride.stridesPerSecond(speedKmh, tuning.walkRunKmh)
 
-    /** Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
-     * while a hand or foot is on it, the hold being passed over in stance of the stride. */
-    fun strideLength(speedKmh: Double, gradient: Double = 0.0): Double {
-        if (!climbs(gradient)) return Stride.strideLength(speedKmh, tuning.walkRunKmh)
-        val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), tuning.fullestBendKmh, tuning.walkRunKmh)
-        return 2 * Climb.TRAVEL / Climb.STANCE * Stride.movingShare(drawnKmh / 3.6)
-    }
+    /** Ground covered in one stride, along the ground, in standing heights. Climbing or not, strides a second times
+     * the stride length is the speed. */
+    fun strideLength(speedKmh: Double, gradient: Double = 0.0): Double =
+        if (climbs(gradient)) Climb.strideLength(speedKmh) else Stride.strideLength(speedKmh, tuning.walkRunKmh)
 
     /** The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient
      * (rise over run, uphill positive; a wall is any very large one or infinity). */
@@ -68,7 +65,7 @@ class FigureModel(
         val t = tuning
         val drawnKmh = Stride.effectiveSpeed(max(0.0, speedKmh), t.fullestBendKmh, t.walkRunKmh)
         val position = wrap(stridePosition)
-        if (climbs(gradient)) return Climb.pose(body, atan(gradient) / DEG, position, Stride.movingShare(drawnKmh / 3.6))
+        if (climbs(gradient)) return Climb.pose(body, atan(gradient) / DEG, max(0.0, speedKmh), position)
         val pose = tunedPose(drawnKmh, position, t.footSlide)
         if (t.footSlide != 1.0 && algorithm != Algorithm.FOOT_PATH) {
             keepFeetDown(pose, tunedPose(drawnKmh, position, 1.0), body)

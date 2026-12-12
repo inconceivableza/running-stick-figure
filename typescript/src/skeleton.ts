@@ -24,7 +24,7 @@ export interface ArmPoints {
 /**
  * The figure's points, in standing heights, x forward and y up. The ground is the line through (0, 0) at the
  * gradient's slope (y = gradient * x, or x = 0 for a wall), with the lowest point of the feet on it (or the
- * pose's lift above it). On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above
+ * pose's lift off it, square to it). On slopes up to 30 degrees the figure is raised straight up to it, so the hip is above
  * x = 0; from 60 degrees it is moved square to the slope and then along it until the hip is as high as a standing
  * figure's (thigh and shank), so that a figure climbing a wall is in the same view as one walking. Between the two
  * it goes from the one to the other.
@@ -72,7 +72,7 @@ export function skeleton(pose: Pose, body: Body = DEFAULT_BODY, gradient = 0): F
     const elbow = from(shoulder, down(upperArmAngle), body.upperArm);
     arms.push({ elbow, hand: from(elbow, down(upperArmAngle + pose.elbow[i]), body.forearm) });
   }
-  const square = pose.lift * cos - lowest;          // how far the figure moves square to the slope
+  const square = pose.lift - lowest;                // how far the figure moves square to the slope
   const steep = smoothstep(30, 60, Math.abs(slope) / DEG);
   let along = 0;                                    // and how far up it
   if (steep < 1) { along += (1 - steep) * square * sin / cos; }

@@ -56,6 +56,19 @@ const animation = new F.FigureAnimation(model, { speedKmh: 12 });
 assert.strictEqual(animation.loopFrames(6).length, 6, 'loop frames');
 console.log('ok   svg and animation');
 
+// Climbing covers the ground at the speed, as walking does, so the change of gait keeps the figure's pace.
+for (const preset of F.PROPORTION_PRESETS) {
+  const climber = new F.FigureModel({ proportions: preset.proportions });
+  const steep = Math.tan(80 * Math.PI / 180);
+  for (const kmh of [0, 0.5, 1, 3, 5, 7.5, 11, 16, 24]) {
+    const climbing = climber.stridesPerSecond(kmh, steep) * climber.strideLength(kmh, steep);
+    const walking = climber.stridesPerSecond(kmh) * climber.strideLength(kmh);
+    assert.ok(climber.climbs(steep) && Math.abs(climbing - walking) < 1e-12 && Math.abs(walking - kmh / 3.6 / F.HEIGHT_M) < 1e-12,
+      preset.id + ' at ' + kmh + ' km/h climbs at ' + climbing + ', walks at ' + walking);
+  }
+}
+console.log('ok   climbing keeps the walking pace');
+
 // A leg never jumps between close stride positions, whatever the foot slide: the largest move of a knee, ankle
 // or toe in a thousandth of a stride stays far below a jump's.
 let jumps = 0;

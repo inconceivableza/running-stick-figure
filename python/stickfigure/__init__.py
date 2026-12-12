@@ -7,7 +7,7 @@ from .stride import (HEIGHT_M, TOP_KMH, CHANGE_KMH, StrideClock, steps_per_minut
                      stance_share, effective_speed, gait_name)
 from .algorithms import ALGORITHMS, AlgorithmInfo, algorithm_info
 from .model import FigureModel, Tuning, DEFAULT_TUNING, STEEPEST
-from .climb import CLIMB, ClimbShape, climb_strides_per_second
+from .climb import CLIMB, ClimbShape, climb_stance, climb_stride_length, climb_strides_per_second
 from .animation import FigureAnimation
 from .skeleton import Point, LegPoints, ArmPoints, FigurePoints, skeleton
 from .drawing import (STYLES, VIEW_BOX, MIN_STROKE_PX, MIN_HEAD_PX, Style, ViewBox, StrokeItem, CircleItem,
