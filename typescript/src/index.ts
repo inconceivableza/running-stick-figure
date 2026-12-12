@@ -13,6 +13,7 @@ export {
 export { ALGORITHMS, algorithmInfo } from './algorithms';
 export type { AlgorithmId, AlgorithmInfo } from './algorithms';
 export { FigureModel, DEFAULT_TUNING, STEEPEST } from './model';
+export { CLIMB, climbStridesPerSecond } from './climb';
 export type { Tuning, FigureSetup } from './model';
 export { FigureAnimation } from './animation';
 export { skeleton } from './skeleton';

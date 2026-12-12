@@ -31,7 +31,7 @@ function differences(e, a, where) {
 
 const actual = JSON.parse(JSON.stringify(makeCases(F)));
 let failed = 0;
-for (const part of ['styles', 'algorithms', 'viewBox', 'bodies', 'stride', 'clock', 'poses', 'drawings']) {
+for (const part of ['styles', 'algorithms', 'viewBox', 'bodies', 'stride', 'gaits', 'clock', 'poses', 'drawings', 'grounds']) {
   const found = differences(expected[part], actual[part], part);
   const count = Array.isArray(expected[part]) ? ' (' + expected[part].length + ')' : '';
   if (found.length) {

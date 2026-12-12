@@ -31,7 +31,7 @@ class FigureAnimation(
 
     /** The pose shown after seconds more of the animation (none move it while paused). */
     fun poseAfter(seconds: Double): Pose {
-        if (playing) clock.advance(seconds, speedKmh, rate, model.tuning.walkRunKmh)
+        if (playing) clock.reset(clock.position + seconds * model.stridesPerSecond(speedKmh, gradient) * rate)
         return model.pose(speedKmh, clock.position, gradient)
     }
 
@@ -39,7 +39,7 @@ class FigureAnimation(
     fun frame(seconds: Double): FigurePoints = model.points(poseAfter(seconds), gradient)
 
     /** The points at count evenly spaced stride positions of one stride, from the current one: the frames of a
-     * looped animation lasting 1 / Stride.stridesPerSecond(speedKmh, walkRunKmh) seconds. */
+     * looped animation lasting 1 / model.stridesPerSecond(speedKmh, gradient) seconds. */
     fun loopFrames(count: Int): List<FigurePoints> {
         val start = clock.position
         return (0 until count).map { model.pointsAt(speedKmh, start + it.toDouble() / count, gradient) }

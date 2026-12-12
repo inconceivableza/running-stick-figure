@@ -30,6 +30,7 @@ private fun tuningOf(t: JsonObject) = Tuning(
     bend = t["bend"]!!.d(), fullestBendKmh = t["fullestBendKmh"]!!.d(),
     maxLeanDeg = (t["maxLeanDeg"] as? JsonPrimitive)?.doubleOrNull, footSlide = t["footSlide"]!!.d(),
     standingArmBendDeg = t["standingArmBendDeg"]!!.d(), walkRunKmh = t["walkRunKmh"]!!.d(),
+    walkClimbDeg = t["walkClimbDeg"]!!.d(),
 )
 
 private fun modelOf(c: JsonObject) = FigureModel(
@@ -125,6 +126,17 @@ fun main(args: Array<String>) {
             "effectiveSpeedAt12" to Stride.effectiveSpeed(v, 12.0), "gaitName" to Stride.gaitName(v),
             "stepsPerMinuteWalkRun9" to Stride.stepsPerMinute(v, 9.0), "effectiveSpeedAt12WalkRun9" to Stride.effectiveSpeed(v, 12.0, 9.0),
             "effectiveSpeedWalkRun6" to Stride.effectiveSpeed(v, 24.0, 6.0)), "$v km/h")
+    })
+
+    check("gaits", cases["gaits"]!!.jsonArray.flatMap { e ->
+        val c = e.jsonObject
+        val model = FigureModel(Algorithm.CURVES, proportionPreset(c["proportions"]!!.jsonPrimitive.content)!!.proportions,
+            tuningOf(c["tuning"]!!.jsonObject))
+        val g = c["gradient"]!!.d()
+        val v = c["speedKmh"]!!.d()
+        differences(JsonObject(c.filterKeys { it in setOf("climbs", "stridesPerSecond", "strideLength") }),
+            mapOf("climbs" to model.climbs(g), "stridesPerSecond" to model.stridesPerSecond(v, g), "strideLength" to model.strideLength(v, g)),
+            "${c["proportions"]} g $g at $v km/h")
     })
 
     val clockCases = cases["clock"]!!.jsonObject

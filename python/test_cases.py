@@ -19,7 +19,8 @@ TOL = CASES['tolerance']
 
 def tuning_of(t):
     return sf.Tuning(bend=t['bend'], fullest_bend_kmh=t['fullestBendKmh'], max_lean_deg=t['maxLeanDeg'],
-                     foot_slide=t['footSlide'], standing_arm_bend_deg=t['standingArmBendDeg'], walk_run_kmh=t['walkRunKmh'])
+                     foot_slide=t['footSlide'], standing_arm_bend_deg=t['standingArmBendDeg'], walk_run_kmh=t['walkRunKmh'],
+                     walk_climb_deg=t['walkClimbDeg'])
 
 
 def model_of(case):
@@ -90,6 +91,14 @@ class FigureCases(unittest.TestCase):
                    'effectiveSpeedWalkRun6': sf.effective_speed(v, 24, 6)}
             self.assertEqual([], differences(c, got), v)
 
+    def test_gaits(self):
+        for c in CASES['gaits']:
+            model = sf.FigureModel('curves', sf.proportion_preset(c['proportions']).proportions, tuning_of(c['tuning']))
+            g, v = c['gradient'], c['speedKmh']
+            got = dict(c, climbs=model.climbs(g), stridesPerSecond=model.strides_per_second(v, g),
+                       strideLength=model.stride_length(v, g))
+            self.assertEqual([], differences(c, got), (c['proportions'], g, v))
+
     def test_clock(self):
         clock = sf.StrideClock(CASES['clock']['start'])
         for step in CASES['clock']['steps']:
@@ -120,6 +129,14 @@ class FigureCases(unittest.TestCase):
             d = sf.draw_figure(model.points(sf.Pose.from_dict(pc['pose']), pc['gradient']), sf.style_by_id(c['style']),
                                c['pxPerHeight'])
             self.assertEqual([], differences(c['drawing'], drawing_dict(d)), c['style'])
+
+    def test_grounds(self):
+        for c in CASES['grounds']:
+            pc = CASES['poses'][c['poseCase']]
+            points = model_of(pc).points(sf.Pose.from_dict(pc['pose']), pc['gradient'])
+            got = sf.figure_svg(points, sf.style_by_id(c['style']), c['heightPx'], colours=sf.PAGE_COLOURS,
+                                ground_gradient=c['groundGradient'])
+            self.assertEqual(c['svg'], got, c['groundGradient'])
 
     def test_svg_is_well_formed(self):
         import xml.dom.minidom

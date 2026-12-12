@@ -7,7 +7,7 @@
   var SVG = 'http://www.w3.org/2000/svg';
   var STORE = 'stick-figure-setup';
   var KEPT = ['algorithm', 'style', 'colour', 'bend', 'walkRun', 'topKmh', 'defaultPosition', 'kmh', 'proportions', 'ratios', 'maxLean', 'gradient',
-    'footSlide', 'customColour', 'theme', 'standingArmBend', 'undulating'];
+    'footSlide', 'customColour', 'theme', 'standingArmBend', 'undulating', 'steep', 'walkClimb'];
   var THEMES = ['light', 'dark', 'system'];
   var RATIOS = [
     { key: 'head', name: 'Head', min: 8, max: 36 },
@@ -31,11 +31,12 @@
   var DEFAULTS = { algorithm: 'flatcurves', style: 'finedepth', proportions: 'human' };
   var state = {
     algorithm: DEFAULTS.algorithm, style: DEFAULTS.style, colour: 'text', customColour: '#DE9121', theme: 'dark', standingArmBend: 10,
-    bend: 1.4, walkRun: 7.5, topKmh: 12, defaultPosition: 0.44, footSlide: 1,
+    bend: 1.4, walkRun: 7.5, topKmh: 12, walkClimb: 70, defaultPosition: 0.44, footSlide: 1,
     kmh: 11, position: 0.44, rate: 1, playing: false, ground: true,
     cycling: false, cycleSteps: 0,   // steps along the ladder's way up and back down
     proportions: DEFAULTS.proportions, ratios: copyRatios(presetOf(DEFAULTS.proportions).proportions), maxLean: 20.5, gradient: 0,
     undulating: false,      // the gradient wanders on its own while the figure moves
+    steep: false,           // the gradient's slider goes from 90 degrees down to 90 degrees up, not 20% either way
     manual: null            // a pose set by hand on the joint sliders, or null
   };
 
@@ -113,6 +114,11 @@
   }
   function percent(x) { return Math.round(x * 100) + '%'; }
 
+  // The gradient is kept in percent; with Steep gradients its slider is in degrees, up to a wall.
+  var DEG = Math.PI / 180;
+  function slopeDeg() { return Math.atan(state.gradient / 100) / DEG; }
+  function setSlopeDeg(deg) { state.gradient = 100 * Math.tan(Math.max(-90, Math.min(90, deg)) * DEG); }
+
   // ---- What each small figure shows ----
 
   var views = [];           // { svg, px, algorithm?, style?, proportions?, kmh?, position?, byHand? }
@@ -123,7 +129,7 @@
       algorithm: view.algorithm || state.algorithm,
       proportions: preset ? preset.proportions : state.ratios,
       tuning: { bend: state.bend, walkRunKmh: state.walkRun, fullestBendKmh: state.topKmh, maxLeanDeg: state.maxLean, footSlide: state.footSlide,
-        standingArmBendDeg: state.standingArmBend }
+        standingArmBendDeg: state.standingArmBend, walkClimbDeg: state.walkClimb }
     });
   }
   function poseOf(view, model) {
@@ -153,21 +159,23 @@
   var stage = $('stage');
   stage.setAttribute('viewBox', [STAGE.x, STAGE.y, STAGE.w, STAGE.h].join(' '));
 
+  // The ground through (0, 0) at the gradient, with marks a stride's share apart along it, hanging below it.
   function drawStage() {
     var px = (stage.clientWidth || 400) / STAGE.w;
-    var len = F.strideLength(state.kmh, state.walkRun);
+    var g = state.gradient / 100, model = modelOf({});
+    var len = model.strideLength(state.kmh, g);
     var gap = len > 0.01 ? len / Math.max(1, Math.round(len / 0.25)) : 0.25;
-    var g = state.gradient / 100, across = 1 / Math.sqrt(1 + g * g);   // along the slope to across the page
-    gap *= across;
-    var shift = state.ground && !state.manual ? (state.position * len * across) % gap : 0;
-    var right = STAGE.x + STAGE.w;
-    function at(x) { return x.toFixed(3) + ' ' + (-g * x).toFixed(3); }
-    var marks = 'M' + at(STAGE.x) + 'L' + at(right);
-    for (var x = Math.ceil((STAGE.x + shift) / gap) * gap - shift; x <= right; x += gap) {
-      marks += 'M' + at(x) + 'v0.035';
+    var shift = state.ground && !state.manual ? (state.position * len) % gap : 0;
+    var c = Math.cos(Math.atan(g)), s = Math.sin(Math.atan(g));
+    var reach = Math.sqrt(STAGE.w * STAGE.w + STAGE.h * STAGE.h);   // along the slope from (0, 0) past the stage
+    function at(along) { return (along * c).toFixed(3) + ' ' + (-along * s).toFixed(3); }
+    var marks = 'M' + at(-reach) + 'L' + at(reach);
+    var tick = ' l' + (0.035 * s).toFixed(4) + ' ' + (0.035 * c).toFixed(4);
+    for (var along = Math.ceil((shift - reach) / gap) * gap - shift; along <= reach; along += gap) {
+      marks += 'M' + at(along) + tick;
     }
     stage.innerHTML = '<path class="ground" fill="none" stroke-width="0.006" d="' + marks + '"/>' +
-      markup(state.manual ? modelOf({}).points(state.manual, g) : pointsOf({}), state.style, px);
+      markup(state.manual ? model.points(state.manual, g) : model.points(poseOf({}, model), g), state.style, px);
   }
 
   // ---- Radio cards ----
@@ -350,38 +358,73 @@
   bend.addEventListener('input', function () { state.bend = Number(bend.value); changed(); });
   top.addEventListener('input', function () { state.topKmh = Number(top.value); changed(); });
   $('walkRun').addEventListener('input', function () { state.walkRun = Number($('walkRun').value); changed(); });
+  $('walkClimb').addEventListener('input', function () { state.walkClimb = Number($('walkClimb').value); changed(); });
   $('lean').addEventListener('input', function () { state.maxLean = Number($('lean').value); changed(); });
   $('armBend').addEventListener('input', function () { state.standingArmBend = Number($('armBend').value); changed(); });
   $('slide').addEventListener('input', function () { state.footSlide = Number($('slide').value); changed(); });
   $('gradient').addEventListener('input', function () {
-    state.gradient = Number($('gradient').value);
-    hill.toward = state.gradient;
+    if (state.steep) { setSlopeDeg(Number($('gradient').value)); } else { state.gradient = Number($('gradient').value); }
+    restartHill();
     changed();
   });
   $('undulating').addEventListener('change', function () {
     state.undulating = $('undulating').checked;
-    hill.toward = state.gradient;
-    if (!state.undulating) { state.gradient = Math.round(state.gradient); }
+    if (!state.undulating) { roundGradient(); }
+    restartHill();
     changed();
   });
+  $('steep').addEventListener('change', function () {
+    state.steep = $('steep').checked;
+    if (!state.steep) { state.gradient = Math.max(-20, Math.min(20, state.gradient)); }
+    roundGradient();
+    restartHill();
+    changed();
+  });
+  function roundGradient() {
+    if (state.steep) { setSlopeDeg(Math.round(slopeDeg())); } else { state.gradient = Math.round(state.gradient); }
+  }
 
   // The undulating ground: a random walk drawn back towards level (an Ornstein-Uhlenbeck process) that the
-  // gradient follows at no more than HILL_RATE percent a second, held within the slider's range. Its spread is
-  // set so that, after that limit, the gradient is at the steepest up or down about a tenth of the time.
-  var HILL_RATE = 1;          // percent of gradient a second
+  // gradient follows at no more than HILL_RATE percent a second, or with Steep gradients HILL_RATE degrees a
+  // second. Within 20% either way the walk's spread is set so that, after that limit, the gradient is at the
+  // steepest up or down about a tenth of the time. With Steep gradients a slower walk is stretched to the
+  // slope: in a fifth of the time it is steeper than 30 degrees up or down, and in a fiftieth it is a wall.
+  var HILL_RATE = 1;          // percent of gradient, or degrees, a second
   var HILL_TIME = 30;         // seconds for the walk to lose most of where it was
   var HILL_SPREAD = 1.32;     // the walk's standard deviation, in steepest gradients over 1.645
-  var hill = { toward: state.gradient };
+  var STEEP_TIME = 120;       // seconds for the steep walk to lose most of where it was
+  var STEEP_AT_30 = 1.44;     // the steep walk, in standard deviations, where the slope is 30 degrees
+  var STEEP_AT_90 = 1.73;     // and where it is 90, past which it stays a wall
+  var hill = { toward: 0 };
+  function steepOfWalk(x) {
+    var a = Math.abs(x);
+    var deg = a <= STEEP_AT_30 ? 30 * a / STEEP_AT_30 : Math.min(90, 30 + 60 * (a - STEEP_AT_30) / (STEEP_AT_90 - STEEP_AT_30));
+    return x < 0 ? -deg : deg;
+  }
+  function walkOfSteep(deg) {
+    var a = Math.abs(deg);
+    var x = a <= 30 ? STEEP_AT_30 * a / 30 : STEEP_AT_30 + (STEEP_AT_90 - STEEP_AT_30) * (a - 30) / 60;
+    return deg < 0 ? -x : x;
+  }
+  function restartHill() { hill.toward = state.steep ? walkOfSteep(slopeDeg()) : state.gradient; }
+  restartHill();
   function gaussian() {
     var u = 1 - Math.random();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random());
   }
   function undulate(dt) {
-    var low = Number($('gradient').min), high = Number($('gradient').max);
-    var sd = HILL_SPREAD * Math.max(-low, high) / 1.645, keep = Math.exp(-dt / HILL_TIME);
+    var step = HILL_RATE * dt;
+    if (state.steep) {
+      var hold = Math.exp(-dt / STEEP_TIME);
+      hill.toward = hill.toward * hold + Math.sqrt(1 - hold * hold) * gaussian();
+      var now = slopeDeg();
+      setSlopeDeg(now + Math.max(-step, Math.min(step, steepOfWalk(hill.toward) - now)));
+      return;
+    }
+    var keep = Math.exp(-dt / HILL_TIME), sd = HILL_SPREAD * 20 / 1.645;
     hill.toward = hill.toward * keep + sd * Math.sqrt(1 - keep * keep) * gaussian();
-    var target = Math.min(high, Math.max(low, hill.toward));
-    state.gradient += Math.max(-HILL_RATE * dt, Math.min(HILL_RATE * dt, target - state.gradient));
+    var target = Math.min(20, Math.max(-20, hill.toward));
+    state.gradient += Math.max(-step, Math.min(step, target - state.gradient));
   }
   $('ground').addEventListener('change', function () { state.ground = $('ground').checked; changed(); });
   $('setDefault').addEventListener('click', function () { state.defaultPosition = state.position; changed(); });
@@ -500,7 +543,7 @@
     var frames = [], durationS = 0;
     if (format === 'anim-svg' || format === 'apng') {
       for (var i = 0; i < SAVE_FRAMES; i++) { frames.push(pointsAt(wrap(state.position + i / SAVE_FRAMES), false)); }
-      durationS = 1 / (F.stridesPerSecond(state.kmh, state.walkRun) * state.rate);
+      durationS = 1 / (modelOf({}).stridesPerSecond(state.kmh, state.gradient / 100) * state.rate);
     }
     var done = function () { status.textContent = 'Saved.'; };
     var failed = function (e) { status.textContent = 'Not saved: ' + e.message; };
@@ -535,10 +578,12 @@
       bend: Math.round(state.bend * 100) / 100,
       walkRunKmh: state.walkRun,
       runSprintKmh: state.topKmh,
+      walkClimbDeg: state.walkClimb,
       maxForwardLeanDeg: state.maxLean,
       footSlide: state.footSlide,
       standingArmBendDeg: state.standingArmBend,
-      gradientPercent: Math.round(state.gradient * 10) / 10,
+      steepGradients: state.steep,
+      gradient: state.steep ? Math.round(slopeDeg() * 10) / 10 + '\u00B0' : Math.round(state.gradient * 10) / 10 + '%',
       undulating: state.undulating,
       defaultStridePosition: Math.round(state.defaultPosition * 1000) / 1000,
       proportions: state.proportions,
@@ -600,9 +645,12 @@
     top.value = state.topKmh;
     var drawn = F.effectiveSpeed(state.kmh, state.topKmh, state.walkRun);
     $('speedOut').textContent = state.kmh < 0.5 ? 'Standing' : pace(state.kmh) + ' · ' + state.kmh.toFixed(1) + 'km/h';
-    var stretched = state.kmh >= 0.5 && Math.abs(drawn - state.kmh) > 0.05;
+    var climbing = modelOf({}).climbs(state.gradient / 100);
+    var stretched = state.kmh >= 0.5 && !climbing && Math.abs(drawn - state.kmh) > 0.05;
     $('readoutPace').textContent = pace(state.kmh);
-    $('readoutInfo').textContent = state.kmh < 0.5 ? '' :
+    $('readoutInfo').textContent = state.kmh < 0.5 ? '' : climbing ?
+      (state.gradient > 0 ? 'Climb' : 'Climb down') + ' · ' + state.kmh.toFixed(1) + 'km/h · ' +
+      Math.round(240 * modelOf({}).stridesPerSecond(state.kmh, state.gradient / 100)) + ' moves/min' :
       F.gaitName(drawn) + ' · ' + state.kmh.toFixed(1) + 'km/h · ' +
       Math.round(F.stepsPerMinute(state.kmh, state.walkRun)) + ' steps/min' + (stretched ? ' ·' : '');
     $('drawn').hidden = !stretched;
@@ -610,11 +658,15 @@
     if (!stretched) { showTip($('drawn').querySelector('.tip-toggle'), false); }
     $('bendOut').textContent = percent(state.bend);
     $('lean').value = state.maxLean;
-    $('gradient').value = state.gradient;
+    $('gradient').min = state.steep ? -90 : -20;
+    $('gradient').max = state.steep ? 90 : 20;
+    $('gradient').value = state.steep ? slopeDeg() : state.gradient;
     $('undulating').checked = state.undulating;
-    var shownGradient = Math.round(state.gradient);
+    $('steep').checked = state.steep;
+    var shownGradient = Math.round(state.steep ? slopeDeg() : state.gradient);
     $('gradientOut').textContent = shownGradient === 0 ? 'Level' :
-      (shownGradient > 0 ? '+' : '\u2212') + Math.abs(shownGradient) + '% ' + (shownGradient > 0 ? 'uphill' : 'downhill');
+      (shownGradient > 0 ? '+' : '\u2212') + Math.abs(shownGradient) + (state.steep ? '\u00B0 ' : '% ') +
+      (shownGradient > 0 ? 'uphill' : 'downhill');
     $('leanOut').textContent = state.maxLean + '\u00B0 at full speed';
     $('armBend').value = state.standingArmBend;
     $('armBendOut').textContent = state.standingArmBend + '\u00B0';
@@ -623,6 +675,8 @@
     $('topOut').textContent = pace(state.topKmh) + ' · ' + state.topKmh + 'km/h';
     $('walkRun').value = state.walkRun;
     $('walkRunOut').textContent = pace(state.walkRun) + ' · ' + state.walkRun + 'km/h';
+    $('walkClimb').value = state.walkClimb;
+    $('walkClimbOut').textContent = state.walkClimb + '\u00B0 up or down';
     $('defaultOut').textContent = percent(state.defaultPosition);
     paceTexts.forEach(function (p) { p.textContent = pace(state.kmh); });
 
@@ -658,7 +712,7 @@
   function frame(now) {
     if (state.playing && last != null) {
       var dt = Math.min(0.1, (now - last) / 1000);
-      state.position = wrap(state.position + dt * F.stridesPerSecond(state.kmh, state.walkRun) * state.rate);
+      state.position = wrap(state.position + dt * modelOf({}).stridesPerSecond(state.kmh, state.gradient / 100) * state.rate);
       if (state.undulating) { undulate(dt * state.rate); }
       if (state.cycling) {
         state.cycleSteps += dt * F.stepsPerMinute(state.kmh, state.walkRun) / 60 * state.rate;

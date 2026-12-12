@@ -6,10 +6,11 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from .algorithms import algorithm_pose, curve_pose, foot_path_flat_share
+from .climb import CLIMB, climb_pose, climb_strides_per_second
 from .mathutil import DEG, clamp, lerp, smoothstep, wrap
 from .proportions import DEFAULT_BODY, STANDARD_PROPORTIONS, body_from_proportions
 from .skeleton import skeleton
-from .stride import CHANGE_KMH, TOP_KMH, effective_speed, moving_share
+from .stride import CHANGE_KMH, TOP_KMH, effective_speed, moving_share, stride_length, strides_per_second
 
 STEEPEST = 0.2
 """The gradient of the fullest uphill or downhill change of gait."""
@@ -22,13 +23,15 @@ class Tuning:
     and the step rate changes with it. fullest_bend_kmh is the pace drawn as a sprint. max_lean_deg is the
     trunk's lean at the fullest bend on level ground (None: the algorithm's own). foot_slide is how far a
     foot slides back on the ground before it lifts, as a share of the algorithm's own. standing_arm_bend_deg is
-    how far the arms are held away from the body when standing still (0: hanging straight)."""
+    how far the arms are held away from the body when standing still (0: hanging straight). walk_climb_deg is
+    the slope, in degrees up or down, from which the figure climbs on its hands and feet rather than walks."""
     bend: float = 1.0
     fullest_bend_kmh: float = TOP_KMH
     max_lean_deg: Optional[float] = None
     foot_slide: float = 1.0
     standing_arm_bend_deg: float = 0.0
     walk_run_kmh: float = CHANGE_KMH
+    walk_climb_deg: float = 70.0
 
 
 DEFAULT_TUNING = Tuning()
@@ -48,10 +51,35 @@ class FigureModel:
     def with_tuning(self, **changes):
         return FigureModel(self.algorithm, self.proportions, replace(self.tuning, **changes))
 
+    def climbs(self, gradient):
+        """Whether the figure climbs on a gradient (rise over run, uphill positive; a wall is any very large one
+        or math.inf): from walk_climb_deg up or down."""
+        return abs(math.atan(gradient) / DEG) >= self.tuning.walk_climb_deg - 1e-9
+
+    def strides_per_second(self, speed_kmh, gradient=0.0):
+        """Strides a second at a speed on a gradient: how fast the stride position goes round. A climbing
+        stride is four moves, one of each hand and foot."""
+        if self.climbs(gradient):
+            return climb_strides_per_second(speed_kmh)
+        return strides_per_second(speed_kmh, self.tuning.walk_run_kmh)
+
+    def stride_length(self, speed_kmh, gradient=0.0):
+        """Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves
+        by while a hand or foot is on it, the hold being passed over in stance of the stride."""
+        t = self.tuning
+        if not self.climbs(gradient):
+            return stride_length(speed_kmh, t.walk_run_kmh)
+        drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh, t.walk_run_kmh)
+        return 2 * CLIMB.travel / CLIMB.stance * moving_share(drawn_kmh / 3.6)
+
     def pose(self, speed_kmh, stride_position, gradient=0.0):
+        """The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient
+        (rise over run, uphill positive; a wall is any very large one or math.inf)."""
         t = self.tuning
         drawn_kmh = effective_speed(max(0.0, speed_kmh), t.fullest_bend_kmh, t.walk_run_kmh)
         position = wrap(stride_position)
+        if self.climbs(gradient):
+            return climb_pose(self.body, math.atan(gradient) / DEG, position, moving_share(drawn_kmh / 3.6))
         pose = self._tuned_pose(drawn_kmh, position, t.foot_slide)
         if t.foot_slide != 1 and self.algorithm != 'footpath':
             _keep_feet_down(pose, self._tuned_pose(drawn_kmh, position, 1), self.body)

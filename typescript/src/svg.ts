@@ -54,7 +54,8 @@ export interface SvgOptions {
   /** The file's height in pixels; its width follows the view box. */
   heightPx: number;
   colours?: Partial<SvgColours>;
-  /** Draws the ground line at this gradient (rise over run), or none when null or left out. */
+  /** Draws the ground line at this gradient (rise over run; a wall is any very large one or Infinity), or none
+   * when null or left out. */
   groundGradient?: number | null;
 }
 
@@ -63,8 +64,11 @@ function pxPerHeight(heightPx: number): number {
 }
 
 function groundMarkup(gradient: number, px: number, main: string): string {
-  const x0 = VIEW_BOX.x, x1 = VIEW_BOX.x + VIEW_BOX.width;
-  return '<path d="M' + num(x0) + ' ' + num(-gradient * x0) + 'L' + num(x1) + ' ' + num(-gradient * x1) +
+  let x0 = VIEW_BOX.x, x1 = VIEW_BOX.x + VIEW_BOX.width, y0 = -gradient * x0, y1 = -gradient * x1;
+  if (Math.abs(gradient) > 1) {                    // steeper than 45 degrees: across the box from top to bottom
+    y0 = VIEW_BOX.y; y1 = VIEW_BOX.y + VIEW_BOX.height; x0 = -y0 / gradient; x1 = -y1 / gradient;
+  }
+  return '<path d="M' + num(x0) + ' ' + num(y0) + 'L' + num(x1) + ' ' + num(y1) +
     '" fill="none" stroke="' + main + '" stroke-opacity="0.5" stroke-width="' + num(Math.max(0.008, 1 / px)) + '"/>';
 }
 

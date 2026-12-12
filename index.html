@@ -87,7 +87,10 @@
         <input type="range" id="gradient" min="-20" max="20" step="1">
         <output id="gradientOut" for="gradient"></output>
       </div>
-      <label class="check undulating"><input type="checkbox" id="undulating"> Undulating</label>
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="undulating"> Undulating</label>
+        <label class="check"><input type="checkbox" id="steep"> Steep gradients</label>
+      </div>
 
       <h3>Tuning</h3>
       <div class="slider">
@@ -116,6 +119,15 @@
         </span>
         <input type="range" id="top" min="12" max="24" step="0.5">
         <output id="topOut" for="top"></output>
+      </div>
+      <div class="slider">
+        <span class="label-tip">
+          <label for="walkClimb">Walk/Climb</label>
+          <button type="button" class="tip-toggle" aria-expanded="false" aria-controls="walkClimbTip" aria-label="About Walk/Climb">i</button>
+          <span class="tip" id="walkClimbTip" role="tooltip" hidden>The slope, up or down, from which the figure climbs on its hands and feet instead of walking. Going up, it leans forward into the slope to reach it; going down, it turns round to face the slope and leans in to climb down. Slopes this steep need Steep gradients.</span>
+        </span>
+        <input type="range" id="walkClimb" min="30" max="90" step="1">
+        <output id="walkClimbOut" for="walkClimb"></output>
       </div>
       <div class="slider">
         <span class="label-tip">

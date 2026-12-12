@@ -38,7 +38,9 @@ export class FigureAnimation {
 
   /** The pose shown after seconds more of the animation (none move it while paused). */
   poseAfter(seconds: number): Pose {
-    if (this.playing) { this.clock.advance(seconds, this.speedKmh, this.rate, this.model.tuning.walkRunKmh); }
+    if (this.playing) {
+      this.clock.reset(this.clock.position + seconds * this.model.stridesPerSecond(this.speedKmh, this.gradient) * this.rate);
+    }
     return this.model.pose(this.speedKmh, this.clock.position, this.gradient);
   }
 
@@ -48,7 +50,7 @@ export class FigureAnimation {
   }
 
   /** The points at count evenly spaced stride positions of one stride, from the current one: the frames of a
-   * looped animation lasting 1 / stridesPerSecond(speedKmh, walkRunKmh) seconds. */
+   * looped animation lasting 1 / model.stridesPerSecond(speedKmh, gradient) seconds. */
   loopFrames(count: number): FigurePoints[] {
     const start = this.clock.position;
     const out: FigurePoints[] = [];

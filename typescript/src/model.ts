@@ -2,11 +2,12 @@
 // and gradient.
 
 import { AlgorithmId, algorithmPose, curvePose, footPathFlatShare } from './algorithms';
+import { CLIMB, climbPose, climbStridesPerSecond } from './climb';
 import { DEG, clamp, lerp, smoothstep, wrap } from './math';
 import { Pose } from './pose';
 import { Body, DEFAULT_BODY, Proportions, STANDARD_PROPORTIONS, bodyFromProportions } from './proportions';
 import { FigurePoints, skeleton } from './skeleton';
-import { CHANGE_KMH, TOP_KMH, effectiveSpeed, movingShare } from './stride';
+import { CHANGE_KMH, TOP_KMH, effectiveSpeed, movingShare, strideLength, stridesPerSecond } from './stride';
 
 export interface Tuning {
   /** Scales every joint's angle (1 = as the algorithm gives). */
@@ -22,10 +23,13 @@ export interface Tuning {
   footSlide: number;
   /** How far the arms are held away from the body when standing still, in degrees (0: hanging straight). */
   standingArmBendDeg: number;
+  /** The slope, in degrees up or down, from which the figure climbs on its hands and feet rather than walks. */
+  walkClimbDeg: number;
 }
 
 export const DEFAULT_TUNING: Tuning = {
-  bend: 1, walkRunKmh: CHANGE_KMH, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0
+  bend: 1, walkRunKmh: CHANGE_KMH, fullestBendKmh: TOP_KMH, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0,
+  walkClimbDeg: 70
 };
 
 /** The gradient of the fullest uphill or downhill change of gait. */
@@ -55,12 +59,34 @@ export class FigureModel {
     this.body = bodyFromProportions(this.proportions);
   }
 
+  /** Whether the figure climbs on a gradient (rise over run, uphill positive; a wall is any very large one or
+   * Infinity): from walkClimbDeg up or down. */
+  climbs(gradient: number): boolean {
+    return Math.abs(Math.atan(gradient) / DEG) >= this.tuning.walkClimbDeg - 1e-9;
+  }
+
+  /** Strides a second at a speed on a gradient: how fast the stride position goes round. A climbing stride is
+   * four moves, one of each hand and foot. */
+  stridesPerSecond(speedKmh: number, gradient = 0): number {
+    return this.climbs(gradient) ? climbStridesPerSecond(speedKmh) : stridesPerSecond(speedKmh, this.tuning.walkRunKmh);
+  }
+
+  /** Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
+   * while a hand or foot is on it, the hold being passed over in stance of the stride. */
+  strideLength(speedKmh: number, gradient = 0): number {
+    if (!this.climbs(gradient)) { return strideLength(speedKmh, this.tuning.walkRunKmh); }
+    return 2 * CLIMB.travel / CLIMB.stance * movingShare(effectiveSpeed(Math.max(0, speedKmh), this.tuning.fullestBendKmh, this.tuning.walkRunKmh) / 3.6);
+  }
+
   /** The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient
-   * (rise over run, uphill positive). */
+   * (rise over run, uphill positive; a wall is any very large one or Infinity). */
   pose(speedKmh: number, stridePosition: number, gradient = 0): Pose {
     const t = this.tuning;
     const drawnKmh = effectiveSpeed(Math.max(0, speedKmh), t.fullestBendKmh, t.walkRunKmh);
     const position = wrap(stridePosition);
+    if (this.climbs(gradient)) {
+      return climbPose(this.body, Math.atan(gradient) / DEG, position, movingShare(drawnKmh / 3.6));
+    }
     const pose = this.tunedPose(drawnKmh, position, t.footSlide);
     if (t.footSlide !== 1 && this.algorithm !== 'footpath') {
       keepFeetDown(pose, this.tunedPose(drawnKmh, position, 1), this.body);

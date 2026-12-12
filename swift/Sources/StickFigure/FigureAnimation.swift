@@ -34,7 +34,9 @@ public struct FigureAnimation {
 
     /// The pose shown after seconds more of the animation (none move it while paused).
     public mutating func poseAfter(seconds: Double) -> Pose {
-        if playing { clock.advance(seconds: seconds, speedKmh: speedKmh, rate: rate, walkRunKmh: model.tuning.walkRunKmh) }
+        if playing {
+            clock.reset(position: clock.position + seconds * model.stridesPerSecond(speedKmh, gradient: gradient) * rate)
+        }
         return model.pose(speedKmh: speedKmh, stridePosition: clock.position, gradient: gradient)
     }
 
@@ -44,7 +46,7 @@ public struct FigureAnimation {
     }
 
     /// The points at count evenly spaced stride positions of one stride, from the current one: the frames of a
-    /// looped animation lasting 1 / Stride.stridesPerSecond(speedKmh, walkRunKmh) seconds.
+    /// looped animation lasting 1 / model.stridesPerSecond(speedKmh, gradient: gradient) seconds.
     public func loopFrames(count: Int) -> [FigurePoints] {
         let start = clock.position
         return (0..<count).map { model.pointsAt(speedKmh: speedKmh, stridePosition: start + Double($0) / Double(count), gradient: gradient) }

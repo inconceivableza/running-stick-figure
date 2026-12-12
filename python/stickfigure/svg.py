@@ -76,8 +76,12 @@ def _px_per_height(height_px):
 
 def _ground_markup(gradient, px, main):
     x0, x1 = VIEW_BOX.x, VIEW_BOX.x + VIEW_BOX.width
-    return ('<path d="M' + _num_js(x0) + ' ' + _num_js(-gradient * x0) + 'L' + _num_js(x1) + ' '
-            + _num_js(-gradient * x1) + '" fill="none" stroke="' + main + '" stroke-opacity="0.5" stroke-width="'
+    y0, y1 = -gradient * x0, -gradient * x1
+    if abs(gradient) > 1:                   # steeper than 45 degrees: across the box from top to bottom
+        y0, y1 = VIEW_BOX.y, VIEW_BOX.y + VIEW_BOX.height
+        x0, x1 = -y0 / gradient, -y1 / gradient
+    return ('<path d="M' + _num_js(x0) + ' ' + _num_js(y0) + 'L' + _num_js(x1) + ' '
+            + _num_js(y1) + '" fill="none" stroke="' + main + '" stroke-opacity="0.5" stroke-width="'
             + _num_js(max(0.008, 1 / px)) + '"/>')
 
 

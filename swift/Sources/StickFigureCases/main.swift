@@ -18,7 +18,8 @@ func number(_ x: Any?) -> Double { (x as? NSNumber)?.doubleValue ?? .nan }
 func tuningOf(_ t: [String: Any]) -> Tuning {
     Tuning(bend: number(t["bend"]), fullestBendKmh: number(t["fullestBendKmh"]),
            maxLeanDeg: t["maxLeanDeg"] is NSNull ? nil : number(t["maxLeanDeg"]), footSlide: number(t["footSlide"]),
-           standingArmBendDeg: number(t["standingArmBendDeg"]), walkRunKmh: number(t["walkRunKmh"]))
+           standingArmBendDeg: number(t["standingArmBendDeg"]), walkRunKmh: number(t["walkRunKmh"]),
+           walkClimbDeg: number(t["walkClimbDeg"]))
 }
 
 func modelOf(_ c: [String: Any]) -> FigureModel {
@@ -108,6 +109,16 @@ check("stride", (cases["stride"] as! [[String: Any]]).flatMap { c in
         "effectiveSpeedAt12WalkRun9": Stride.effectiveSpeed(v, fullestBendKmh: 12, walkRunKmh: 9),
         "effectiveSpeedWalkRun6": Stride.effectiveSpeed(v, fullestBendKmh: 24, walkRunKmh: 6)]
     return differences(c, got, "\(v) km/h")
+})
+
+check("gaits", (cases["gaits"] as! [[String: Any]]).flatMap { c -> [String] in
+    let model = FigureModel(algorithm: .curves, proportions: proportionPreset(c["proportions"] as! String)!.proportions,
+                            tuning: tuningOf(c["tuning"] as! [String: Any]))
+    let g = number(c["gradient"]), v = number(c["speedKmh"])
+    let at = "\(c["proportions"]!) g \(g) at \(v) km/h"
+    let climbs = (c["climbs"] as! Bool) == model.climbs(g) ? [] : ["\(at): climbs"]
+    return climbs + differences(["stridesPerSecond": c["stridesPerSecond"]!, "strideLength": c["strideLength"]!],
+                                ["stridesPerSecond": model.stridesPerSecond(v, gradient: g), "strideLength": model.strideLength(v, gradient: g)], at)
 })
 
 let clockCases = cases["clock"] as! [String: Any]

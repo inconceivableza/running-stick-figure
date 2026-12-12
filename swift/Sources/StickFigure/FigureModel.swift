@@ -8,7 +8,8 @@ public let steepest = 0.2
 /// slides back on the ground before it lifts, as a share of the algorithm's own. standingArmBendDeg is how far the
 /// arms are held away from the body when standing still (0: hanging straight). walkRunKmh is the pace at which
 /// walking changes to running: walking speeds are stretched so that it is drawn where the algorithms change from
-/// walking to running (changeKmh), and the step rate changes with it.
+/// walking to running (changeKmh), and the step rate changes with it. walkClimbDeg is the slope, in degrees up or
+/// down, from which the figure climbs on its hands and feet rather than walks.
 public struct Tuning: Equatable {
     public var bend: Double
     public var fullestBendKmh: Double
@@ -16,15 +17,17 @@ public struct Tuning: Equatable {
     public var footSlide: Double
     public var standingArmBendDeg: Double
     public var walkRunKmh: Double
+    public var walkClimbDeg: Double
 
     public init(bend: Double = 1, fullestBendKmh: Double = topKmh, maxLeanDeg: Double? = nil, footSlide: Double = 1,
-                standingArmBendDeg: Double = 0, walkRunKmh: Double = changeKmh) {
+                standingArmBendDeg: Double = 0, walkRunKmh: Double = changeKmh, walkClimbDeg: Double = 70) {
         self.bend = bend
         self.fullestBendKmh = fullestBendKmh
         self.maxLeanDeg = maxLeanDeg
         self.footSlide = footSlide
         self.standingArmBendDeg = standingArmBendDeg
         self.walkRunKmh = walkRunKmh
+        self.walkClimbDeg = walkClimbDeg
     }
 }
 
@@ -44,12 +47,35 @@ public struct FigureModel {
         self.body = Body(proportions: proportions)
     }
 
+    /// Whether the figure climbs on a gradient (rise over run, uphill positive; a wall is any very large one or
+    /// infinity): from walkClimbDeg up or down.
+    public func climbs(_ gradient: Double) -> Bool {
+        abs(atan(gradient) / deg) >= tuning.walkClimbDeg - 1e-9
+    }
+
+    /// Strides a second at a speed on a gradient: how fast the stride position goes round. A climbing stride is
+    /// four moves, one of each hand and foot.
+    public func stridesPerSecond(_ speedKmh: Double, gradient: Double = 0) -> Double {
+        climbs(gradient) ? Climb.stridesPerSecond(speedKmh) : Stride.stridesPerSecond(speedKmh, walkRunKmh: tuning.walkRunKmh)
+    }
+
+    /// Ground covered in one stride, along the ground, in standing heights. Climbing, it is what a hold moves by
+    /// while a hand or foot is on it, the hold being passed over in stance of the stride.
+    public func strideLength(_ speedKmh: Double, gradient: Double = 0) -> Double {
+        if !climbs(gradient) { return Stride.strideLength(speedKmh, walkRunKmh: tuning.walkRunKmh) }
+        let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: tuning.fullestBendKmh, walkRunKmh: tuning.walkRunKmh)
+        return 2 * Climb.travel / Climb.stance * Stride.movingShare(drawnKmh / 3.6)
+    }
+
     /// The joint angles at a speed (km/h), stride position (0..1, 0 = the near foot lands) and gradient (rise
-    /// over run, uphill positive).
+    /// over run, uphill positive; a wall is any very large one or infinity).
     public func pose(speedKmh: Double, stridePosition: Double, gradient: Double = 0) -> Pose {
         let t = tuning
         let drawnKmh = Stride.effectiveSpeed(max(0, speedKmh), fullestBendKmh: t.fullestBendKmh, walkRunKmh: t.walkRunKmh)
         let position = wrap(stridePosition)
+        if climbs(gradient) {
+            return Climb.pose(body: body, slopeDeg: atan(gradient) / deg, position: position, move: Stride.movingShare(drawnKmh / 3.6))
+        }
         var pose = tunedPose(drawnKmh, position, t.footSlide)
         if t.footSlide != 1 && algorithm != .footPath {
             Self.keepFeetDown(&pose, tunedPose(drawnKmh, position, 1), body)

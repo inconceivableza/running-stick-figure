@@ -10,11 +10,15 @@ const path = require('path');
 const SPEEDS = [0, 3, 6.5, 9.5, 14, 24];
 const POSITIONS = [0, 0.13, 0.44, 0.71];
 const GRADIENTS = [-0.15, 0, 0.2];
+// Slopes of 50 and 80 degrees, and a wall: Math.tan(Math.PI / 2), the largest gradient a slope in degrees gives.
+const STEEP_GRADIENTS = [Math.tan(50 * Math.PI / 180), Math.tan(80 * Math.PI / 180), -Math.tan(80 * Math.PI / 180), Math.tan(Math.PI / 2)];
+const STEEP_ALGORITHMS = ['curves', 'flatcurves'];
+const STEEP_SPEEDS = [0, 3, 9.5, 24];
 const SETUPS = [
-  { proportions: 'standard', tuning: { bend: 1, walkRunKmh: 7.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0 } },
-  { proportions: 'human', tuning: { bend: 1.4, walkRunKmh: 7.5, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10 } },
-  { proportions: 'athletic', tuning: { bend: 0.8, walkRunKmh: 8.5, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35, standingArmBendDeg: 18 } },
-  { proportions: 'icon', tuning: { bend: 1, walkRunKmh: 6.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7, standingArmBendDeg: 6 } }
+  { proportions: 'standard', tuning: { bend: 1, walkRunKmh: 7.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 1, standingArmBendDeg: 0, walkClimbDeg: 70 } },
+  { proportions: 'human', tuning: { bend: 1.4, walkRunKmh: 7.5, fullestBendKmh: 12, maxLeanDeg: 20.5, footSlide: 1, standingArmBendDeg: 10, walkClimbDeg: 70 } },
+  { proportions: 'athletic', tuning: { bend: 0.8, walkRunKmh: 8.5, fullestBendKmh: 18, maxLeanDeg: 8, footSlide: 1.35, standingArmBendDeg: 18, walkClimbDeg: 60 } },
+  { proportions: 'icon', tuning: { bend: 1, walkRunKmh: 6.5, fullestBendKmh: 24, maxLeanDeg: null, footSlide: 0.7, standingArmBendDeg: 6, walkClimbDeg: 45 } }
 ];
 
 function makeCases(F) {
@@ -29,12 +33,13 @@ function makeCases(F) {
   }
 
   const poses = [];
-  for (const algorithm of F.ALGORITHMS.map((a) => a.id)) {
-    for (const setup of SETUPS) {
-      const model = new F.FigureModel({
-        algorithm, proportions: F.proportionPreset(setup.proportions).proportions, tuning: setup.tuning
-      });
-      for (const gradient of GRADIENTS) for (const speedKmh of SPEEDS) for (const stridePosition of POSITIONS) {
+  const modelFor = (algorithm, setup) => new F.FigureModel({
+    algorithm, proportions: F.proportionPreset(setup.proportions).proportions, tuning: setup.tuning
+  });
+  const addPoses = (algorithms, gradients, speeds) => {
+    for (const algorithm of algorithms) for (const setup of SETUPS) {
+      const model = modelFor(algorithm, setup);
+      for (const gradient of gradients) for (const speedKmh of speeds) for (const stridePosition of POSITIONS) {
         const pose = model.pose(speedKmh, stridePosition, gradient);
         poses.push({
           algorithm, proportions: setup.proportions, tuning: setup.tuning, speedKmh, stridePosition, gradient,
@@ -42,7 +47,9 @@ function makeCases(F) {
         });
       }
     }
-  }
+  };
+  addPoses(F.ALGORITHMS.map((a) => a.id), GRADIENTS, SPEEDS);
+  addPoses(STEEP_ALGORITHMS, STEEP_GRADIENTS, STEEP_SPEEDS);
 
   const drawings = [];
   const drawnPose = poses.findIndex((c) => c.algorithm === 'flatcurves' && c.proportions === 'human' && c.speedKmh === 14 &&
@@ -62,6 +69,22 @@ function makeCases(F) {
     effectiveSpeedWalkRun6: F.effectiveSpeed(speedKmh, 24, 6)
   }));
 
+  const gaits = [];
+  for (const setup of SETUPS) {
+    const model = modelFor('curves', setup);
+    for (const gradient of [0, ...STEEP_GRADIENTS, -Math.tan(Math.PI / 2)]) for (const speedKmh of [0, 3, 9.5, 20]) {
+      gaits.push({ proportions: setup.proportions, tuning: setup.tuning, gradient, speedKmh, climbs: model.climbs(gradient),
+        stridesPerSecond: model.stridesPerSecond(speedKmh, gradient), strideLength: model.strideLength(speedKmh, gradient) });
+    }
+  }
+
+  const grounds = [Math.tan(50 * Math.PI / 180), Math.tan(Math.PI / 2), -Math.tan(80 * Math.PI / 180)].map((groundGradient) => {
+    const c = poses[drawnPose];
+    const model = modelFor(c.algorithm, SETUPS.find((s) => s.proportions === c.proportions));
+    return { poseCase: drawnPose, style: F.STYLES[0].id, heightPx: 64, groundGradient,
+      svg: F.figureSvg(model.points(c.pose, c.gradient), F.STYLES[0], { heightPx: 64, groundGradient }) };
+  });
+
   const clock = new F.StrideClock(0.9);
   const clockSteps = [[0.1, 12, 1, 7.5], [0.25, 5, 1, 7.5], [1.0, 24, 0.5, 7.5], [0.016, 0, 1, 7.5], [0.4, 8, 1, 9]]
     .map(([seconds, speedKmh, rate, walkRunKmh]) => ({
@@ -76,7 +99,7 @@ function makeCases(F) {
     styles: F.STYLES.map((s) => s.id),
     algorithms: F.ALGORITHMS.map((a) => a.id),
     viewBox: F.VIEW_BOX,
-    bodies, stride, clock: { start: 0.9, steps: clockSteps }, poses, drawings
+    bodies, stride, gaits, clock: { start: 0.9, steps: clockSteps }, poses, drawings, grounds
   };
 }
 

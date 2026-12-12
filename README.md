@@ -18,11 +18,13 @@ The stage on the left shows the figure at the chosen speed and stride position, 
 - **Save** writes the figure to a file (see "Saving the figure").
 - **Gradient** (-20% to +20%) slopes the ground. The figure leans into a hill and drives its knees higher going up, and runs more upright with softer knees going down. Its feet land on the slope and lie flat on it.
   - **Undulating** lets the gradient wander on its own while the figure moves: a random walk drawn back towards level, whose gradients fall in a bell curve cut off at the slider's ends, so that the gradient is at its steepest up or down about a tenth of the time. It changes by at most 1% a second (slower in slow motion) and holds still while the figure is paused.
+  - **Steep gradients** sets the slider in degrees, from 90 down to 90 up, a wall either way. Steep enough, the figure climbs (see Walk/Climb). With Undulating, the walk is slower and stretched over the whole range: the slope is steeper than 30 degrees up or down a fifth of the time and is a wall a fiftieth of the time, and it changes by at most 1 degree a second. The two boxes sit side by side, centred under the slider.
 - **Tuning** (each label's "i" opens a note on it):
   - **Bend** scales every joint.
   - **Forward lean** sets the torso's lean at a sprint.
   - **Walk/Run** (5 to 11 km/h, 7.5 by default) sets the pace at which the walking gait changes to the running gait. Walking speeds are stretched or squeezed so that the algorithms' change, at 7.5 km/h, comes at this pace, and the step rate changes from a walk's to a run's with it.
   - **Run/Sprint** is the transition from running to sprinting: the pace at which the fullest bend is applied. Running speeds are stretched so that this pace is drawn as the algorithms' full sprint, at 24 km/h, and faster paces keep it. When either slider changes the speed drawn, the readout under the figure adds "As x km/h", the speed whose stride shape is drawn, with a note on its icon.
+  - **Walk/Climb** (30 to 90 degrees, 70 by default) is the slope, up or down, from which the figure climbs on its hands and feet instead of walking. Going up, it leans forward into the slope until its hands reach it; going down, it turns round to face the slope and leans in, climbing down backwards. The readout says Climb or Climb down and counts moves a minute, one move for each hand or foot. Below 30 degrees a gradient is within reach of the slider only with Steep gradients.
   - **Foot slide** (50% to 150%) sets how far back a foot goes on the ground before it lifts, as a share of the algorithm's own.
   - **Standing arm bend** (0 to 30 degrees) holds the arms a little away from the body when standing still, so they show: the front upper arm turned a quarter of the angle forward and its elbow bent by it, and the back upper arm turned back until its elbow is two thirds as far behind the body as the front hand is in front, with the back hand in front of that elbow, half as far behind the body. It fades out as the figure starts to move.
 
@@ -37,7 +39,7 @@ The panels on the right:
 - **At text size, and larger**: the figure beside text of 14 to 28 px (the app's medium text is 18 px), and on its own at 32 to 120 px, on the app's dark ground and on a light one.
 - **Selected setup**: the choices as JSON, with a Copy button.
 
-The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flatter; Fine line depth; Bend 140%; Walk/Run at 7.5 km/h; Run/Sprint at 12 km/h; forward lean 20.5 degrees; foot slide 100%; standing arm bend 10 degrees; Human proportions; the text colour, with amber as the custom colour.
+The choices are kept in the browser (local storage) between visits. A first visit starts with the chosen setup: Curves, flatter; Fine line depth; Bend 140%; Walk/Run at 7.5 km/h; Run/Sprint at 12 km/h; Walk/Climb at 70 degrees; forward lean 20.5 degrees; foot slide 100%; standing arm bend 10 degrees; Human proportions; the text colour, with amber as the custom colour.
 
 ## The model
 
@@ -62,6 +64,8 @@ The foot slide turns each thigh that is behind the body further back, or less fa
 
 After the algorithm, the same steps apply to every pose: bend, forward lean, the foot slide's held foot, the standing arm bend, then the gradient. Last, a foot whose heel nears the ground has its toes brought down to the slope, so every footfall lands flat.
 
+**Climbing**: from the Walk/Climb slope up or down (`walkClimbDeg`), none of that applies and the figure climbs instead, the same with every algorithm. The hip is held 0.55 of the leg's length off the slope and the shoulders 0.65 of the arm's, and the trunk leans along the slope to join them. Each hand and foot reaches for a hold on the slope, a leg to 0.88 of its length at the middle of its hold and an arm to 0.85, with the knees bent forward, the elbows back and the toes square to the slope's fall line. The four move one at a time: the near foot at the start of the stride, then the far hand, the far foot and the near hand, a quarter of a stride apart. Each is on its hold for three quarters of the stride, while the hold passes from 0.05 standing heights ahead of its middle to 0.05 behind it, and is lifted 0.07 off the slope on its way to the next, so three hold on at any time. Climbing down is the climb up seen from the other side and run backwards: the figure faces the slope and each limb goes down to the next hold. A climbing stride is four moves, made as often as a walk at that speed makes its steps, up to one stride a second; standing still, the figure holds on without moving. It is placed by its feet, as at any gradient, and its hands meet the slope because the pose is made for it.
+
 ### The algorithms
 
 - **Eased bend**: one stride shape for every speed, with every joint's bend rising quickly at low speeds and levelling off towards a sprint.
@@ -72,7 +76,7 @@ After the algorithm, the same steps apply to every pose: bend, forward lean, the
 
 ### Drawing
 
-`skeleton(pose, body, gradient)` (or `FigureModel.points`) turns a pose into points: hip, shoulder, neck top, head centre and radius, and for each side the knee, ankle, toe, elbow and hand. Lengths are in standing heights, x forward and y up, with the hip above x = 0. The figure is raised so that its lowest point lies on the ground line, y = gradient times x (or `lift` above it).
+`skeleton(pose, body, gradient)` (or `FigureModel.points`) turns a pose into points: hip, shoulder, neck top, head centre and radius, and for each side the knee, ankle, toe, elbow and hand. Lengths are in standing heights, x forward and y up. The ground is the line through (0, 0) at the gradient, y = gradient times x; a wall is a gradient of `Infinity` or any very large one, such as `Math.tan(Math.PI / 2)`. The figure is moved so that its feet's lowest point lies on the ground (or `lift` above it), measured square to the slope. Up to 30 degrees it is raised straight up to it, with the hip above x = 0. From 60 degrees it is moved square to the slope and then along it until the hip is as high as a standing figure's (thigh and shank), so that a figure climbing a wall stays in the same view as one walking. Between 30 and 60 degrees it goes smoothly from the one to the other.
 
 `drawFigure(points, style, pxPerHeight)` turns the points into what a display draws: strokes (polylines with round caps and joins) and circles, in view units with y down, each with a layer (far, body, near) and an ink (main, accent, outline). The far layer is drawn first at the style's far opacity. `pxPerHeight` is the pixels per standing height: no stroke is drawn thinner than 1.3 pixels, so the figure stays whole at text size. `VIEW_BOX` is the box the figure fits in.
 
@@ -105,7 +109,7 @@ A saved SVG has its colours written in, so it needs no page CSS. The animated SV
 | `kotlin/` | the library in Kotlin for Android, package `fit.livepace.stickfigure`; `test.sh` compiles it and runs its case check with the Kotlin compiler alone |
 | `swift/` | the library in Swift for iOS, a Swift package with the library `StickFigure`; `test.sh` builds it and runs its case check with `swiftc` alone |
 | `python/` | the library in Python for drawing on a server, package `stickfigure`, with SVG output; `test_cases.py` is its case check |
-| `cases/` | `make-cases.js` writes `figure-cases.json` from the JavaScript library (or a library named on its command line): bodies, stride timing, the stride clock, 1440 poses with their points (five algorithms, four setups with foot slides of 70% to 135%, three gradients, six speeds, four stride positions) and the drawings in each style |
+| `cases/` | `make-cases.js` writes `figure-cases.json` from the JavaScript library (or a library named on its command line): bodies, stride timing, the stride clock, 1952 poses with their points (five algorithms, four setups with foot slides of 70% to 135%, three gradients, six speeds, four stride positions; then for Gait curves and Curves, flatter, slopes of 50 and 80 degrees up, 80 down and a wall, at four speeds, where the setups climb from 45 to 70 degrees), each setup's gait (whether it climbs, its strides a second and stride length) on level ground, steep slopes and walls, the drawings in each style, and the SVG ground lines of steep slopes |
 
 ## The libraries
 
@@ -117,11 +121,12 @@ Each library has the same parts, named alike (Python in snake_case). The JavaScr
 | `Proportions`, `PROPORTION_PRESETS`, `proportionPreset(id)` | segment lengths, and the five presets |
 | `Body` | the lengths as shares of the standing height (`bodyFromProportions`, `Body.fromProportions`, `Body(proportions:)`, `body_from_proportions`) |
 | `Algorithm` | the five algorithms by id: `eased`, `keys`, `curves`, `flatcurves`, `footpath`, each with a name and a note (`ALGORITHMS` in JavaScript, TypeScript and Python) |
-| `Tuning` | `bend` (1), `walkRunKmh` (7.5: where walking changes to running, and with it the step rate), `fullestBendKmh` (24: the Run/Sprint pace), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1) and `standingArmBendDeg` (0) |
-| `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once |
+| `Tuning` | `bend` (1), `walkRunKmh` (7.5: where walking changes to running, and with it the step rate), `fullestBendKmh` (24: the Run/Sprint pace), `maxLeanDeg` (none: the algorithm's own), `footSlide` (1), `standingArmBendDeg` (0) and `walkClimbDeg` (70: the slope up or down from which the figure climbs) |
+| `FigureModel(algorithm, proportions, tuning)` | `pose(speedKmh, stridePosition, gradient)` gives the level-1 pose; `points(pose, gradient)` the figure's points, for that pose or one set by hand; `pointsAt(...)` both at once. `climbs(gradient)` says whether it climbs on that gradient, and `stridesPerSecond(speedKmh, gradient)` and `strideLength(speedKmh, gradient)` give its stride on it, climbing or not (`strides_per_second` and `stride_length` in Python) |
+| `CLIMB` | the climb's shape, as "Climbing" gives it (`Climb` in Kotlin and Swift), and `climbStridesPerSecond(speedKmh)` (`Climb.stridesPerSecond`) |
 | `Stride` | the timing: `stepsPerMinute`, `stridesPerSecond`, `strideLength`, `stanceShare`, `effectiveSpeed`, `gaitName` (free functions in JavaScript, TypeScript and Python); the step rates and `effectiveSpeed` take the Walk/Run pace as well, 7.5 km/h if it is not given |
 | `StrideClock` | a stride position that `advance(seconds, speedKmh, rate, walkRunKmh)` moves on |
-| `FigureAnimation(model, speedKmh, gradient, restingPosition)` | a model with a clock and play, pause and stop: `frame(seconds)` gives the points to draw after that many seconds more; `loopFrames(count)` gives one looped stride's frames |
+| `FigureAnimation(model, speedKmh, gradient, restingPosition)` | a model with a clock and play, pause and stop: `frame(seconds)` gives the points to draw after that many seconds more, its clock moving at the model's `stridesPerSecond` on the gradient; `loopFrames(count)` gives one looped stride's frames |
 | `Style`, `STYLES`, `styleById(id)` | the drawing styles |
 | `FigureDrawing` | the strokes and circles to draw (`drawFigure(points, style, px)` in JavaScript and TypeScript, `FigureDrawing.of` in Kotlin, `FigureDrawing(points:style:pxPerHeight:)` in Swift, `draw_figure` in Python) |
 | SVG (JavaScript, TypeScript and Python) | `figureSvgMarkup(drawing, colours)` for a page; `figureSvg(points, style, options)` and `animatedFigureSvg(frames, style, durationSeconds, options)` for files |
