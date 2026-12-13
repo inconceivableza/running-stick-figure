@@ -15,6 +15,16 @@ let tolerance = cases["tolerance"] as? Double ?? 1e-6
 
 func number(_ x: Any?) -> Double { (x as? NSNumber)?.doubleValue ?? .nan }
 
+// A field of the case file read as the type the check needs; a field missing or of another type is reported and
+// stops the check.
+func field<T>(_ o: [String: Any], _ key: String) -> T {
+    guard let value = o[key] as? T else {
+        print("case file: \(key) is not \(T.self)")
+        exit(2)
+    }
+    return value
+}
+
 func tuningOf(_ t: [String: Any]) -> Tuning {
     Tuning(bend: number(t["bend"]), fullestBendKmh: number(t["fullestBendKmh"]),
            maxLeanDeg: t["maxLeanDeg"] is NSNull ? nil : number(t["maxLeanDeg"]), footSlide: number(t["footSlide"]),
@@ -23,13 +33,13 @@ func tuningOf(_ t: [String: Any]) -> Tuning {
 }
 
 func modelOf(_ c: [String: Any]) -> FigureModel {
-    FigureModel(algorithm: Algorithm(rawValue: c["algorithm"] as! String)!,
-                proportions: proportionPreset(c["proportions"] as! String)!.proportions,
-                tuning: tuningOf(c["tuning"] as! [String: Any]))
+    FigureModel(algorithm: Algorithm(rawValue: field(c, "algorithm"))!,
+                proportions: proportionPreset(field(c, "proportions"))!.proportions,
+                tuning: tuningOf(field(c, "tuning")))
 }
 
 func poseOf(_ o: [String: Any]) -> Pose {
-    func pair(_ k: String) -> [Double] { (o[k] as! [Any]).map(number) }
+    func pair(_ k: String) -> [Double] { (field(o, k) as [Any]).map(number) }
     return Pose(lean: number(o["lean"]), neck: number(o["neck"]), lift: number(o["lift"]), shoulder: pair("shoulder"),
                 elbow: pair("elbow"), hip: pair("hip"), knee: pair("knee"), ankle: pair("ankle"))
 }
@@ -93,13 +103,13 @@ func check(_ name: String, _ found: [String]) {
     }
 }
 
-check("bodies", (cases["bodies"] as! [[String: Any]]).flatMap { c in
-    let b = Body(proportions: proportionPreset(c["preset"] as! String)!.proportions)
+check("bodies", (field(cases, "bodies") as [[String: Any]]).flatMap { c in
+    let b = Body(proportions: proportionPreset(field(c, "preset"))!.proportions)
     return differences(c["body"]!, ["thigh": b.thigh, "shank": b.shank, "foot": b.foot, "trunk": b.trunk, "neck": b.neck,
-                                    "headRadius": b.headRadius, "upperArm": b.upperArm, "forearm": b.forearm], c["preset"] as! String)
+                                    "headRadius": b.headRadius, "upperArm": b.upperArm, "forearm": b.forearm], field(c, "preset"))
 })
 
-check("stride", (cases["stride"] as! [[String: Any]]).flatMap { c in
+check("stride", (field(cases, "stride") as [[String: Any]]).flatMap { c in
     let v = number(c["speedKmh"])
     let got: [String: Any] = [
         "speedKmh": v, "stepsPerMinute": Stride.stepsPerMinute(v), "stridesPerSecond": Stride.stridesPerSecond(v),
@@ -111,24 +121,24 @@ check("stride", (cases["stride"] as! [[String: Any]]).flatMap { c in
     return differences(c, got, "\(v) km/h")
 })
 
-check("gaits", (cases["gaits"] as! [[String: Any]]).flatMap { c -> [String] in
-    let model = FigureModel(algorithm: .curves, proportions: proportionPreset(c["proportions"] as! String)!.proportions,
-                            tuning: tuningOf(c["tuning"] as! [String: Any]))
+check("gaits", (field(cases, "gaits") as [[String: Any]]).flatMap { c -> [String] in
+    let model = FigureModel(algorithm: .curves, proportions: proportionPreset(field(c, "proportions"))!.proportions,
+                            tuning: tuningOf(field(c, "tuning")))
     let g = number(c["gradient"]), v = number(c["speedKmh"])
     let at = "\(c["proportions"]!) g \(g) at \(v) km/h"
-    let climbs = (c["climbs"] as! Bool) == model.climbs(g) ? [] : ["\(at): climbs"]
+    let climbs = (field(c, "climbs") as Bool) == model.climbs(g) ? [] : ["\(at): climbs"]
     return climbs + differences(["stridesPerSecond": c["stridesPerSecond"]!, "strideLength": c["strideLength"]!],
                                 ["stridesPerSecond": model.stridesPerSecond(v, gradient: g), "strideLength": model.strideLength(v, gradient: g)], at)
 })
 
-let clockCases = cases["clock"] as! [String: Any]
+let clockCases: [String: Any] = field(cases, "clock")
 var clock = StrideClock(position: number(clockCases["start"]))
-check("clock", (clockCases["steps"] as! [[String: Any]]).flatMap { s in
+check("clock", (field(clockCases, "steps") as [[String: Any]]).flatMap { s in
     differences(s["position"]!, clock.advance(seconds: number(s["seconds"]), speedKmh: number(s["speedKmh"]), rate: number(s["rate"]),
                                               walkRunKmh: number(s["walkRunKmh"])), "clock")
 })
 
-let poses = cases["poses"] as! [[String: Any]]
+let poses: [[String: Any]] = field(cases, "poses")
 check("poses and points (\(poses.count))", poses.enumerated().flatMap { n, c -> [String] in
     let model = modelOf(c)
     let gradient = number(c["gradient"])
@@ -139,11 +149,11 @@ check("poses and points (\(poses.count))", poses.enumerated().flatMap { n, c -> 
         + "g \(gradient): \(found.prefix(2))"]
 })
 
-check("drawings", (cases["drawings"] as! [[String: Any]]).flatMap { c -> [String] in
-    let pc = poses[(c["poseCase"] as! NSNumber).intValue]
-    let points = modelOf(pc).points(poseOf(pc["pose"] as! [String: Any]), gradient: number(pc["gradient"]))
-    let drawing = FigureDrawing(points: points, style: styleById(c["style"] as! String), pxPerHeight: number(c["pxPerHeight"]))
-    return differences(c["drawing"]!, drawingValue(drawing), c["style"] as! String)
+check("drawings", (field(cases, "drawings") as [[String: Any]]).flatMap { c -> [String] in
+    let pc = poses[(field(c, "poseCase") as NSNumber).intValue]
+    let points = modelOf(pc).points(poseOf(field(pc, "pose")), gradient: number(pc["gradient"]))
+    let drawing = FigureDrawing(points: points, style: styleById(field(c, "style")), pxPerHeight: number(c["pxPerHeight"]))
+    return differences(c["drawing"]!, drawingValue(drawing), field(c, "style"))
 })
 
 var animation = FigureAnimation(model: FigureModel(algorithm: .flatCurves), speedKmh: 12, restingPosition: 0.44)
